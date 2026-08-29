@@ -50,7 +50,7 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 
 | Command | Description | Permission |
 |---------|-------------|------------|
-| `/worldcrud create <name> <type> [size]` | Create a new world with optional border size | `worldcrud.admin` |
+| `/worldcrud create <name> [type] [size]` | Create a new world (type defaults to NORMAL) with optional border size | `worldcrud.admin` |
 | `/worldcrud delete <name>` | Delete the specified world | `worldcrud.admin` |
 | `/worldcrud rename <old> <new>` | Rename an existing world | `worldcrud.admin` |
 | `/worldcrud teleport <name>` | Teleport to a world | `worldcrud.teleport` |
