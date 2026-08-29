@@ -116,23 +116,31 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     private boolean handleCreateCommand(CommandSender sender, String[] args) {
         if (!requireAdmin(sender)) return true;
         
-        if (args.length < 3) {
-            plugin.sendMessage(sender, "Usage: /worldcrud create <name> <type> [size]", NamedTextColor.YELLOW);
+        if (args.length < 2) {
+            plugin.sendMessage(sender, "Usage: /worldcrud create <name> [type] [size]", NamedTextColor.YELLOW);
+            plugin.sendMessage(sender, "Type is optional and defaults to NORMAL.", NamedTextColor.GRAY);
             plugin.sendMessage(sender, "Available types: " + String.join(", ", WorldTypes.getValidTypes()), NamedTextColor.GRAY);
             plugin.sendMessage(sender, "Optional size: World border radius in blocks (e.g., 1000)", NamedTextColor.GRAY);
             return true;
         }
-        
+
         String worldName = args[1];
-        // create always requires a type arg (args.length >= 3 above), so a present but
-        // unrecognized args[2] is an error — never a silent fall back to NORMAL.
-        Optional<WorldTypes> parsedType = WorldTypes.parse(args[2]);
-        if (parsedType.isEmpty()) {
-            plugin.sendMessage(sender, "Unknown world type: " + args[2], NamedTextColor.RED);
-            plugin.sendMessage(sender, "Valid types: " + String.join(", ", WorldTypes.getValidTypes()), NamedTextColor.RED);
-            return true;
+        // Explicit valid | invalid | ABSENT distinction per the decided spec:
+        //   - absent type arg (name only)      -> default to NORMAL,
+        //   - present but unrecognized type     -> reject loudly, create nothing,
+        //   - valid type                        -> use it.
+        WorldTypes worldType;
+        if (args.length == 2) {
+            worldType = WorldTypes.NORMAL;
+        } else {
+            Optional<WorldTypes> parsedType = WorldTypes.parse(args[2]);
+            if (parsedType.isEmpty()) {
+                plugin.sendMessage(sender, "Unknown world type: " + args[2], NamedTextColor.RED);
+                plugin.sendMessage(sender, "Valid types: " + String.join(", ", WorldTypes.getValidTypes()), NamedTextColor.RED);
+                return true;
+            }
+            worldType = parsedType.get();
         }
-        WorldTypes worldType = parsedType.get();
 
         int borderSize = -1;
         if (args.length >= 4) {
@@ -995,8 +1003,8 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
 
     private void showHelp(CommandSender sender) {
         sender.sendMessage(Component.text("=== WorldCRUD Commands ===", NamedTextColor.GOLD));
-        sender.sendMessage(Component.text("/worldcrud create <name> <type> [size]", NamedTextColor.YELLOW)
-                .append(Component.text(" - Create a new world", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/worldcrud create <name> [type] [size]", NamedTextColor.YELLOW)
+                .append(Component.text(" - Create a new world (type defaults to NORMAL)", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("  Available types: ", NamedTextColor.AQUA)
                 .append(Component.text(String.join(", ", WorldTypes.getValidTypes()), NamedTextColor.WHITE)));
         sender.sendMessage(Component.text("  Optional size: World border radius in blocks", NamedTextColor.AQUA));

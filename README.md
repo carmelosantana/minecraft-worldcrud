@@ -85,7 +85,7 @@ Create a classic skyblock world with:
 /worldcrud create myisland SKYBLOCK_CLASSIC
 ```
 
-An unknown world type is rejected on `create` with an error (no silent fallback). A missing type argument is not accepted — a type is required.
+An unknown world type is rejected on `create` with an error listing the valid types (no silent fallback). A missing type argument defaults to `NORMAL` — `/worldcrud create myworld` creates a NORMAL world.
 
 ## World Borders
 

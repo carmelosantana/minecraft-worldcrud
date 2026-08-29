@@ -23,8 +23,8 @@ correctness fixes.
   The `WorldTypes` enum (`NORMAL`, `SKYBLOCK_CLASSIC`) is the single source of truth; the
   dead `config.yml` keys `allowed-types` and `default-world-type` were removed.
 - Removed the in-plugin permission commands (`setpermission` / `removepermission` /
-  `listpermissions`). WorldCRUD relies on Bukkit permission nodes and defers management to a
-  permissions plugin (LuckPerms).
+  `listpermissions` / `permissions`). WorldCRUD relies on Bukkit permission nodes and defers
+  management to a permissions plugin (LuckPerms).
 - Sticky-logout now restores a player's full last location (world + coordinates) and persists
   player data write-through (on quit / world change), not only on shutdown.
 - World difficulty is now set per-world and persisted in the registry (the old command
