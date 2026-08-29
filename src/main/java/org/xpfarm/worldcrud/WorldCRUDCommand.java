@@ -124,8 +124,16 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         }
         
         String worldName = args[1];
-        WorldTypes worldType = WorldTypes.fromString(args[2]);
-        
+        // create always requires a type arg (args.length >= 3 above), so a present but
+        // unrecognized args[2] is an error — never a silent fall back to NORMAL.
+        Optional<WorldTypes> parsedType = WorldTypes.parse(args[2]);
+        if (parsedType.isEmpty()) {
+            plugin.sendMessage(sender, "Unknown world type: " + args[2], NamedTextColor.RED);
+            plugin.sendMessage(sender, "Valid types: " + String.join(", ", WorldTypes.getValidTypes()), NamedTextColor.RED);
+            return true;
+        }
+        WorldTypes worldType = parsedType.get();
+
         int borderSize = -1;
         if (args.length >= 4) {
             try {
