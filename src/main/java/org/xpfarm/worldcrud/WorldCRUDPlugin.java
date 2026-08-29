@@ -17,7 +17,6 @@ public class WorldCRUDPlugin extends JavaPlugin {
     private Logger logger;
     private FileConfiguration config;
     private WorldManager worldManager;
-    private PermissionHandler permissionHandler;
     private PlayerDataManager playerDataManager;
     private PlayerEventListener playerEventListener;
     private boolean debugMode = false;
@@ -34,7 +33,6 @@ public class WorldCRUDPlugin extends JavaPlugin {
         
         // Initialize components
         worldManager = new WorldManager(this);
-        permissionHandler = new PermissionHandler(this);
         playerDataManager = new PlayerDataManager(this);
         
         // Register event listener
@@ -69,10 +67,6 @@ public class WorldCRUDPlugin extends JavaPlugin {
     
     public WorldManager getWorldManager() {
         return worldManager;
-    }
-    
-    public PermissionHandler getPermissionHandler() {
-        return permissionHandler;
     }
     
     public PlayerDataManager getPlayerDataManager() {

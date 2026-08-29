@@ -19,14 +19,37 @@ import java.util.*;
 
 public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     
+    private static final String ADMIN_PERMISSION = "worldcrud.admin";
+    private static final String TELEPORT_PERMISSION = "worldcrud.teleport";
+
     private final WorldCRUDPlugin plugin;
     private final WorldManager worldManager;
-    private final PermissionHandler permissionHandler;
-    
+
     public WorldCRUDCommand(WorldCRUDPlugin plugin) {
         this.plugin = plugin;
         this.worldManager = plugin.getWorldManager();
-        this.permissionHandler = plugin.getPermissionHandler();
+    }
+
+    private boolean requireAdmin(CommandSender sender) {
+        if (sender.hasPermission(ADMIN_PERMISSION)) {
+            return true;
+        }
+        sendNoPermissionMessage(sender, ADMIN_PERMISSION);
+        return false;
+    }
+
+    private boolean requireTeleport(CommandSender sender) {
+        if (sender.hasPermission(TELEPORT_PERMISSION)) {
+            return true;
+        }
+        sendNoPermissionMessage(sender, TELEPORT_PERMISSION);
+        return false;
+    }
+
+    private void sendNoPermissionMessage(CommandSender sender, String permission) {
+        plugin.sendMessage(sender, Component.text("You don't have permission to use this command.", NamedTextColor.RED)
+                .append(Component.text(" Required: ", NamedTextColor.GRAY))
+                .append(Component.text(permission, NamedTextColor.YELLOW)));
     }
     
     @Override
@@ -75,14 +98,6 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 return handleVersionCommand(sender, args);
             case "reload":
                 return handleReloadCommand(sender, args);
-            case "permissions":
-                return handlePermissionsCommand(sender, args);
-            case "setpermission":
-                return handleSetPermissionCommand(sender, args);
-            case "removepermission":
-                return handleRemovePermissionCommand(sender, args);
-            case "listpermissions":
-                return handleListPermissionsCommand(sender, args);
             case "debug":
                 return handleDebugCommand(sender, args);
             case "border":
@@ -99,10 +114,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleCreateCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 3) {
             plugin.sendMessage(sender, "Usage: /worldcrud create <name> <type> [size]", NamedTextColor.YELLOW);
@@ -142,10 +154,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleDeleteCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud delete <name>", NamedTextColor.YELLOW);
@@ -164,10 +173,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleRenameCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 3) {
             plugin.sendMessage(sender, "Usage: /worldcrud rename <old_name> <new_name>", NamedTextColor.YELLOW);
@@ -187,10 +193,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleTeleportCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasTeleportPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.TELEPORT_PERMISSION);
-            return true;
-        }
+        if (!requireTeleport(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud tp <world_name> [player]", NamedTextColor.YELLOW);
@@ -203,11 +206,8 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         
         // If 3rd argument (player) provided
         if (args.length >= 3) {
-            if (!permissionHandler.hasAdminPermission(sender)) {
-                permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-                return true;
-            }
-            
+            if (!requireAdmin(sender)) return true;
+
             String targetPlayerName = args[2];
             Player targetPlayer = PlayerLookup.resolveAllowingPartial(targetPlayerName).orElse(null);
 
@@ -244,10 +244,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleTeleportAllCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud tpall <world_name>", NamedTextColor.YELLOW);
@@ -281,10 +278,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleDifficultyCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud difficulty <difficulty> [player]", NamedTextColor.YELLOW);
@@ -359,10 +353,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleSetCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 4) {
             plugin.sendMessage(sender, "Usage: /worldcrud set <world_name> <setting> <value>", NamedTextColor.YELLOW);
@@ -593,10 +584,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleSetSpawnCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (!(sender instanceof Player)) {
             plugin.sendMessage(sender, "This command can only be used by players", NamedTextColor.RED);
@@ -622,10 +610,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleResetCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud reset <world_name>", NamedTextColor.YELLOW);
@@ -644,10 +629,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleClearCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud clear <world_name>", NamedTextColor.YELLOW);
@@ -666,10 +648,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleSaveCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud save <world_name>", NamedTextColor.YELLOW);
@@ -688,10 +667,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleLoadCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud load <world_name>", NamedTextColor.YELLOW);
@@ -761,108 +737,15 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleReloadCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         plugin.reloadPluginConfig();
         plugin.sendMessage(sender, "Configuration reloaded successfully", NamedTextColor.GREEN);
         return true;
     }
     
-    private boolean handlePermissionsCommand(CommandSender sender, String[] args) {
-        permissionHandler.showPermissionStructure(sender);
-        return true;
-    }
-    
-    private boolean handleSetPermissionCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
-        
-        if (args.length < 3) {
-            plugin.sendMessage(sender, "Usage: /worldcrud setpermission <player> <permission>", NamedTextColor.YELLOW);
-            return true;
-        }
-        
-        String playerName = args[1];
-        String permission = args[2];
-        Player target = PlayerLookup.resolveAllowingPartial(playerName).orElse(null);
-
-        if (target == null) {
-            plugin.sendMessage(sender, PlayerLookup.noSuchPlayerMessage(playerName, PlayerLookup.onlineNames()), NamedTextColor.RED);
-            return true;
-        }
-
-        permissionHandler.addPermission(target, permission);
-        plugin.sendMessage(sender, "Added permission " + permission + " to " + playerName, NamedTextColor.GREEN);
-        return true;
-    }
-    
-    private boolean handleRemovePermissionCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
-        
-        if (args.length < 3) {
-            plugin.sendMessage(sender, "Usage: /worldcrud removepermission <player> <permission>", NamedTextColor.YELLOW);
-            return true;
-        }
-        
-        String playerName = args[1];
-        String permission = args[2];
-        Player target = PlayerLookup.resolveAllowingPartial(playerName).orElse(null);
-
-        if (target == null) {
-            plugin.sendMessage(sender, PlayerLookup.noSuchPlayerMessage(playerName, PlayerLookup.onlineNames()), NamedTextColor.RED);
-            return true;
-        }
-
-        permissionHandler.removePermission(target, permission);
-        plugin.sendMessage(sender, "Removed permission " + permission + " from " + playerName, NamedTextColor.GREEN);
-        return true;
-    }
-    
-    private boolean handleListPermissionsCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
-        
-        if (args.length < 2) {
-            plugin.sendMessage(sender, "Usage: /worldcrud listpermissions <player>", NamedTextColor.YELLOW);
-            return true;
-        }
-        
-        String playerName = args[1];
-        Player target = PlayerLookup.resolveAllowingPartial(playerName).orElse(null);
-
-        if (target == null) {
-            plugin.sendMessage(sender, PlayerLookup.noSuchPlayerMessage(playerName, PlayerLookup.onlineNames()), NamedTextColor.RED);
-            return true;
-        }
-
-        Set<String> permissions = permissionHandler.getPlayerPermissions(target);
-        sender.sendMessage(Component.text("=== Permissions for " + playerName + " ===", NamedTextColor.GOLD));
-        if (permissions.isEmpty()) {
-            sender.sendMessage(Component.text("No custom permissions set", NamedTextColor.GRAY));
-        } else {
-            for (String perm : permissions) {
-                sender.sendMessage(Component.text("• " + perm, NamedTextColor.WHITE));
-            }
-        }
-        
-        return true;
-    }
-    
     private boolean handleDebugCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud debug <on|off>", NamedTextColor.YELLOW);
@@ -884,10 +767,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleBorderCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 3) {
             plugin.sendMessage(sender, "Usage: /worldcrud border <world_name> <size>", NamedTextColor.YELLOW);
@@ -919,10 +799,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleStickyCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud sticky <enable|disable|status|world>", NamedTextColor.YELLOW);
@@ -991,10 +868,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handlePlayerDataCommand(CommandSender sender, String[] args) {
-        if (!permissionHandler.hasAdminPermission(sender)) {
-            permissionHandler.sendNoPermissionMessage(sender, PermissionHandler.ADMIN_PERMISSION);
-            return true;
-        }
+        if (!requireAdmin(sender)) return true;
         
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud playerdata <list|clear|player>", NamedTextColor.YELLOW);
@@ -1097,8 +971,6 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 .append(Component.text(" - Show version", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud reload", NamedTextColor.YELLOW)
                 .append(Component.text(" - Reload config", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/worldcrud permissions", NamedTextColor.YELLOW)
-                .append(Component.text(" - Show permissions", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud debug <on|off>", NamedTextColor.YELLOW)
                 .append(Component.text(" - Toggle debug mode", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud border <name> <size>", NamedTextColor.YELLOW)
@@ -1146,7 +1018,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
             // Main subcommands
             completions.addAll(Arrays.asList(
                     "create", "delete", "rename", "teleport", "tp", "tpall", "difficulty", "set", "setspawn", "reset", "clear", "save", "load",
-                    "info", "list", "help", "version", "reload", "permissions", "setpermission", "removepermission", "listpermissions", "debug", "border", "sticky", "playerdata"
+                    "info", "list", "help", "version", "reload", "debug", "border", "sticky", "playerdata"
             ));
         } else if (args.length == 2) {
             String subCommand = args[0].toLowerCase();
@@ -1170,11 +1042,6 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                     break;
                 case "difficulty":
                     completions.addAll(Arrays.asList("peaceful", "easy", "normal", "hard"));
-                    break;
-                case "setpermission":
-                case "removepermission":
-                case "listpermissions":
-                    completions.addAll(getOnlinePlayerNames());
                     break;
                 case "debug":
                     completions.addAll(Arrays.asList("on", "off"));
@@ -1209,10 +1076,6 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 case "set":
                     // Third argument for set is the setting type
                     completions.addAll(Arrays.asList("difficulty", "weather", "time", "pvp", "gamemode"));
-                    break;
-                case "setpermission":
-                case "removepermission":
-                    completions.addAll(Arrays.asList(PermissionHandler.ADMIN_PERMISSION, PermissionHandler.TELEPORT_PERMISSION));
                     break;
                 case "sticky":
                     String stickyAction = args[1].toLowerCase();
