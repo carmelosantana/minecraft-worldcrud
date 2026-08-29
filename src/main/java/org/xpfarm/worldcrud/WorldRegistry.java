@@ -132,34 +132,75 @@ public final class WorldRegistry {
 
     // ------------------------------------------------------------------ adoption
 
+    /** Core dimension folder names in the Paper dimension layout; these map to the core worlds
+     * (overworld/the_nether/the_end) that are adopted via the loaded-worlds path, not to distinct
+     * registry names, so the on-disk scan must never register them as separate worlds. */
+    private static final Set<String> CORE_DIMENSION_NAMES = Set.of("overworld", "the_nether", "the_end");
+
     /**
-     * First-boot adoption: scan {@link Bukkit#getWorldContainer()} for real world folders
-     * (those containing {@code level.dat}) and register any not already known, then adopt any
-     * currently-loaded worlds too. Persists afterward. Runtime-only (uses Bukkit statics).
+     * First-boot adoption: scan for real world folders and register any not already known, then
+     * adopt any currently-loaded worlds too. Scans BOTH the classic top-level of
+     * {@link Bukkit#getWorldContainer()} AND the Paper dimension root
+     * ({@code <primary>/dimensions/minecraft}); a directory counts as a world when it carries a
+     * world marker (see {@link WorldFolders#looksLikeWorldFolder}). Core dimension folder names
+     * ({@code overworld}/{@code the_nether}/{@code the_end}) are skipped — they belong to the core
+     * worlds adopted via the loaded-worlds path. Persists afterward. Runtime-only (Bukkit statics).
      *
      * @return number of worlds newly registered
      */
     public int adoptOnDiskWorlds() {
         int adopted = 0;
         File container = Bukkit.getWorldContainer();
-        File[] children = container != null ? container.listFiles(File::isDirectory) : null;
-        if (children != null) {
-            for (File dir : children) {
-                String name = dir.getName();
-                if (entries.containsKey(name)) {
-                    continue;
-                }
-                if (!new File(dir, "level.dat").isFile()) {
-                    continue; // not a real world folder
-                }
-                entries.put(name, new WorldEntry(
-                        name, WorldTypes.NORMAL, World.Environment.NORMAL, null, -1, null, null, true));
-                adopted++;
-            }
-        }
+        adopted += adoptFromDir(container, false); // classic top-level
+        adopted += adoptFromDir(WorldFolders.dimensionsDir(container, primaryWorldName()), true);
         adopted += adoptLoadedWorlds(false);
         save();
         return adopted;
+    }
+
+    /**
+     * Register every {@link WorldFolders#looksLikeWorldFolder} child of {@code parent} not already
+     * known. When {@code skipCoreDimensions} is set, the core dimension folder names are ignored so
+     * the dimension scan never double-registers a core world under a dimension alias.
+     */
+    private int adoptFromDir(File parent, boolean skipCoreDimensions) {
+        if (parent == null) {
+            return 0;
+        }
+        File[] children = parent.listFiles(File::isDirectory);
+        if (children == null) {
+            return 0;
+        }
+        int adopted = 0;
+        for (File dir : children) {
+            String name = dir.getName();
+            if (skipCoreDimensions && CORE_DIMENSION_NAMES.contains(name)) {
+                continue;
+            }
+            if (entries.containsKey(name)) {
+                continue;
+            }
+            if (!WorldFolders.looksLikeWorldFolder(dir)) {
+                continue; // not a real world folder
+            }
+            entries.put(name, new WorldEntry(
+                    name, WorldTypes.NORMAL, World.Environment.NORMAL, null, -1, null, null, true));
+            adopted++;
+        }
+        return adopted;
+    }
+
+    /**
+     * The primary (first-loaded) world's name, or {@code null} when no server is running. Anchors
+     * the Paper dimension layout for {@link WorldFolders}. Server-free-safe (returns {@code null}
+     * rather than throwing when Bukkit is unavailable in tests).
+     */
+    private String primaryWorldName() {
+        try {
+            return Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0).getName();
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
     }
 
     /**
@@ -215,8 +256,9 @@ public final class WorldRegistry {
                 skipped++; // already loaded; never double-load
                 continue;
             }
-            File folder = new File(Bukkit.getWorldContainer(), name);
-            if (!folder.isDirectory()) {
+            File folder = WorldFolders.resolveExisting(
+                    Bukkit.getWorldContainer(), primaryWorldName(), name);
+            if (folder == null) {
                 logger.warning("World '" + name
                         + "' is registered but its folder is missing; skipping (left for reconnect).");
                 missing++;

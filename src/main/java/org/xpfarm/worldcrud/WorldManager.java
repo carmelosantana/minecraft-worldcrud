@@ -183,14 +183,25 @@ public class WorldManager {
     }
 
     /**
-     * Whether a real world folder already exists on disk for {@code name} — either a directory
-     * that contains {@code level.dat} (a fully generated world), or simply a directory of that
-     * name in the world container. Used by {@code createWorld} so a create cannot silently adopt
-     * a pre-existing folder under the wrong type/generator.
+     * The primary (first-loaded) world's name, or {@code null} when no server is running. Used to
+     * anchor the Paper dimension layout ({@code <primary>/dimensions/minecraft/<name>}) so on-disk
+     * checks resolve worlds stored as dimensions, not only classic top-level folders.
+     */
+    private String primaryWorldName() {
+        return Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0).getName();
+    }
+
+    /**
+     * Whether a real world folder already exists on disk for {@code name}. Recognises a world
+     * folder in EITHER layout — the classic {@code <container>/<name>} and the Paper dimension
+     * layout {@code <container>/<primary>/dimensions/minecraft/<name>} — via
+     * {@link WorldFolders#resolveExisting}, which looks for world markers (a {@code level.dat},
+     * a {@code region}/{@code data} directory, or {@code paper-world.yml}). Used by
+     * {@code createWorld} and the rename-target guard so a create/rename cannot silently adopt a
+     * pre-existing folder under the wrong type/generator.
      */
     private boolean worldFolderExistsOnDisk(String name) {
-        File folder = new File(Bukkit.getWorldContainer(), name);
-        return folder.isDirectory();
+        return WorldFolders.resolveExisting(Bukkit.getWorldContainer(), primaryWorldName(), name) != null;
     }
     
     public boolean deleteWorld(String worldName) {
@@ -681,9 +692,11 @@ public class WorldManager {
             return true;
         }
         
-        // Try to load existing world
-        File worldFolder = new File(Bukkit.getWorldContainer(), worldName);
-        if (worldFolder.exists() && worldFolder.isDirectory()) {
+        // Try to load existing world. Resolve across both layouts (classic + Paper dimension) so a
+        // world stored as a dimension is recognised, not only a classic top-level folder.
+        File worldFolder = WorldFolders.resolveExisting(
+                Bukkit.getWorldContainer(), primaryWorldName(), worldName);
+        if (worldFolder != null) {
             // If the registry already knows this world (e.g. a skyblock world), honor its stored
             // generator/environment on reload; otherwise adopt it as a NORMAL world.
             WorldEntry entry = registry.get(worldName);
