@@ -17,15 +17,22 @@ public class WorldManager {
     private final Logger logger;
     private final Set<String> managedWorlds;
     private final Map<String, WorldTypes> worldTypeMap;
-    
+    private final WorldRegistry registry;
+
     public WorldManager(WorldCRUDPlugin plugin) {
         this.plugin = plugin;
         this.logger = plugin.getLogger();
         this.managedWorlds = new HashSet<>();
         this.worldTypeMap = new HashMap<>();
-        
-        // Load existing worlds
-        loadExistingWorlds();
+        // The persistent registry is the source of truth for world knowledge. It is populated
+        // by the startup sequence (load/adopt/auto-load) in WorldCRUDPlugin.onEnable, so we do
+        // NOT eagerly scan Bukkit.getWorlds() and blindly map everything to NORMAL here.
+        this.registry = new WorldRegistry(plugin);
+    }
+
+    /** The persistent world registry backing this manager. */
+    public WorldRegistry getRegistry() {
+        return registry;
     }
     
     public boolean createWorld(String worldName, WorldTypes worldType) {
@@ -355,8 +362,12 @@ public class WorldManager {
         if (world == null) {
             return null;
         }
-        
-        return new WorldInfo(world, worldTypeMap.get(worldName));
+
+        // Prefer the registry's persisted type so `info` reflects what was created, even after a
+        // restart; fall back to the legacy in-memory map for anything not yet in the registry.
+        WorldEntry entry = registry.get(worldName);
+        WorldTypes type = entry != null ? entry.getType() : worldTypeMap.get(worldName);
+        return new WorldInfo(world, type);
     }
     
     public void saveAllWorlds() {
@@ -369,15 +380,6 @@ public class WorldManager {
     public void reloadConfig() {
         // Reload any world-specific configuration
         plugin.logDebug("WorldManager configuration reloaded");
-    }
-    
-    private void loadExistingWorlds() {
-        for (World world : Bukkit.getWorlds()) {
-            managedWorlds.add(world.getName());
-            // Try to determine world type - default to NORMAL if unknown
-            worldTypeMap.put(world.getName(), WorldTypes.NORMAL);
-        }
-        plugin.logDebug("Loaded " + managedWorlds.size() + " existing worlds");
     }
     
     /**

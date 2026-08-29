@@ -33,6 +33,7 @@ public class WorldCRUDPlugin extends JavaPlugin {
         
         // Initialize components
         worldManager = new WorldManager(this);
+        initializeWorldRegistry();
         playerDataManager = new PlayerDataManager(this);
         
         // Register event listener
@@ -47,18 +48,48 @@ public class WorldCRUDPlugin extends JavaPlugin {
         logger.info("WorldCRUD plugin enabled successfully!");
         logDebug("Debug mode is enabled");
     }
-    
+
+    /**
+     * Run the persistent-registry startup sequence synchronously, before onEnable returns:
+     * load worlds.yml, adopt on-disk worlds on first boot, always adopt loaded-but-unregistered
+     * (core) worlds, auto-load registered worlds, and persist. A missing folder or I/O error is
+     * caught and logged — it must never fail enable.
+     */
+    private void initializeWorldRegistry() {
+        try {
+            WorldRegistry registry = worldManager.getRegistry();
+            registry.load();
+            int adopted = 0;
+            if (registry.isEmpty()) {
+                adopted = registry.adoptOnDiskWorlds(); // first boot
+            }
+            adopted += registry.adoptLoadedWorlds();    // always: core worlds Paper pre-loaded
+            WorldRegistry.AutoLoadResult result = registry.autoLoadWorlds();
+            registry.save();
+            logger.info("World registry ready: " + registry.all().size() + " registered, "
+                    + adopted + " adopted, " + result.loaded + " auto-loaded, "
+                    + result.missing + " missing (skipped).");
+        } catch (Exception e) {
+            logger.severe("World registry startup failed (continuing without it): " + e.getMessage());
+        }
+    }
+
     @Override
     public void onDisable() {
         if (worldManager != null) {
             worldManager.saveAllWorlds();
+            // Safety save so any in-memory registry change is flushed even if a mutation missed it.
+            worldManager.getRegistry().save();
         }
-        
+
         if (playerDataManager != null) {
             playerDataManager.savePlayerData();
         }
-        
+
         logger.info("WorldCRUD plugin disabled");
+
+        // Audit #04 (LOW): clear the static instance so it does not leak across reloads.
+        instance = null;
     }
     
     public static WorldCRUDPlugin getInstance() {
