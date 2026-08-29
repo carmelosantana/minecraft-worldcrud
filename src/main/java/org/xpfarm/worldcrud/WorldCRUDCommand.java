@@ -170,13 +170,18 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         }
         
         String worldName = args[1];
-        
+
+        if (worldManager.getRegistry().isCore(worldName)) {
+            plugin.sendMessage(sender, "Core world cannot be deleted: " + worldName, NamedTextColor.RED);
+            return true;
+        }
+
         if (worldManager.deleteWorld(worldName)) {
             plugin.sendMessage(sender, "Successfully deleted world: " + worldName, NamedTextColor.GREEN);
         } else {
             plugin.sendMessage(sender, "Failed to delete world: " + worldName, NamedTextColor.RED);
         }
-        
+
         return true;
     }
     
@@ -190,7 +195,12 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         
         String oldName = args[1];
         String newName = args[2];
-        
+
+        if (worldManager.getRegistry().isCore(oldName)) {
+            plugin.sendMessage(sender, "Core world cannot be renamed: " + oldName, NamedTextColor.RED);
+            return true;
+        }
+
         if (worldManager.renameWorld(oldName, newName)) {
             plugin.sendMessage(sender, "Successfully renamed world from " + oldName + " to " + newName, NamedTextColor.GREEN);
         } else {

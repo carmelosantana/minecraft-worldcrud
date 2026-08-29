@@ -196,6 +196,35 @@ public class PlayerDataManager {
     }
     
     /**
+     * Rewrite every stored last-world reference equal to {@code oldName} so it points at
+     * {@code newName}, then persist. Called when a world is renamed so sticky-logout does not
+     * strand players on a world name that no longer exists (bug #14).
+     *
+     * <p>Minimal implementation against the current {@code Map<UUID,String>} cache; Task 7 reshapes
+     * the store (last location) and extends this to migrate those richer references too.
+     *
+     * @return number of references rewritten
+     */
+    public int renameWorldReferences(String oldName, String newName) {
+        if (oldName == null || newName == null || oldName.equals(newName)) {
+            return 0;
+        }
+        int changed = 0;
+        for (Map.Entry<UUID, String> entry : lastWorldCache.entrySet()) {
+            if (oldName.equals(entry.getValue())) {
+                entry.setValue(newName);
+                changed++;
+            }
+        }
+        if (changed > 0) {
+            savePlayerData();
+            plugin.logDebug("Migrated " + changed + " sticky world reference(s) from "
+                    + oldName + " to " + newName);
+        }
+        return changed;
+    }
+
+    /**
      * Remove a player's data (for cleanup)
      */
     public void removePlayerData(UUID playerUuid) {
