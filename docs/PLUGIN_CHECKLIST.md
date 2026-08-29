@@ -6,7 +6,7 @@ Leave an unchecked box with a short explanation when a gate is not complete; do 
 - Slug: `worldcrud`
 - Repository: `worldcrud` (local; remote not verified during this change)
 - Owner: `Carmelo Santana`
-- Target version: `1.1.2` (patch, bug-fix only)
+- Target version: `1.2.0` (minor — Milestone 1: world persistence & deep-dive cleanup)
 - Paper version: `26.1.2 build 74`
 - Java version: `25`
 - Updater destination: `worldcrud.jar` (not verified against the manifest during this change)
@@ -15,11 +15,94 @@ Leave an unchecked box with a short explanation when a gate is not complete; do 
 - Autonomy: `autonomous`
 
 Maven `artifactId`: `worldcrud`. `plugin.yml` name: `WorldCRUD`. Releasable JAR: `worldcrud-<version>.jar`.
-Current released version at time of this change: `v1.1.1` — a shipped, released plugin. This is a
-bug-fix patch on existing work, **not** a new plugin. Gates already satisfied by the released
-plugin are marked as such rather than re-run.
 
-This file did not exist before `1.1.2`; it is created here recording real current state.
+The `1.1.2` sections below are the prior patch's record and are left intact as history. The `1.2.0`
+Milestone 1 evidence is recorded immediately below.
+
+---
+
+## Milestone 1 (`1.2.0`) — dev-cycle evidence (2026-08-29)
+
+Built to the decided overhaul spec (`.scratch/worldcrud-overhaul/` issues #01, #02, #10; ADR 0001;
+audits #03/#04) via the `/sdd opus` flow: 9 planned tasks, each an opus implementer + opus task
+review, a final opus whole-branch review, and gate-7a runtime verification. Branch
+`claude/practical-hugle-3756f1` off `main`; **not pushed, not tagged, not released** (release is out
+of scope for this run). 13 commits, `f82477a..14ee1f8`.
+
+**What M1 delivered:** persistent world registry (`worlds.yml`) managing all worlds with write-through
+persistence, first-boot adoption, and synchronous startup auto-load reattaching skyblock generators —
+fixing the headline bug (runtime-created worlds vanishing after restart); core-world guardrails;
+loud rejection of unknown world types (canonical set NORMAL + SKYBLOCK_CLASSIC, absent → NORMAL);
+permission subsystem cut (Bukkit `sender.hasPermission`, removing the non-Player security hole + leak
++ false-persistence bugs); sticky-logout rebuilt to persist full location write-through with a real
+join restore; world-difficulty persisted; `playerdata list`/`player` fixed; and the #04 correctness
+fixes (safe async folder delete, atomic-move rename+reload, non-lossy reset, `info` border threshold,
+load records type, create rejects pre-existing folder, `getPluginMeta`, cleared static instance).
+
+### Gate 4 — Compatibility — PASS
+- [x] Java 25 / Paper 26.1.2 build 74 compile succeeds. `mvn clean verify` green.
+- [x] `plugin.yml` `api-version` raised `'1.21'` → `'26.1'` (matches the compiled API; a compatibility
+      change, re-verified at gates 6 and 7a — not a bare metadata edit). Version `1.2.0`.
+- [x] Dependencies unchanged (paper-api `provided`, junit `test`); no new hard/soft depends. Permission
+      management is deferred to Bukkit/LuckPerms (no `depend`/`softdepend` — checks use Bukkit nodes only).
+- [x] Geyser/Floodgate/ViaVersion review: player-name resolution stays on `PlayerLookup` (Bedrock-safe);
+      player data keyed by UUID; no chat-only flows added; all commands RCON/console-drivable. No Geyser
+      API is called directly.
+
+### Gate 5 — External services — N/A
+- [x] None. No network/endpoint code added or present.
+
+### Gate 6 — Tests and build — PASS
+- [x] `mvn --batch-mode --no-transfer-progress clean verify` → **BUILD SUCCESS, 70 tests, 0
+      failures/errors/skipped.** New pure-logic suites (TDD, red-first): `WorldTypesTest` (parse
+      valid/invalid/absent), `WorldEntryTest` (serialization round-trip + bad-enum tolerance),
+      `WorldRegistryTest` (save/load + core-name derivation via @TempDir), `WorldManagerTest` (border
+      overflow + `isCustomBorder`), `LogoutLocationTest` (location round-trip + rename transform),
+      `ParseDifficultyTest`, `WorldFoldersTest` (layout-aware resolver, both layouts + guard branches),
+      and the pre-existing `PlayerLookupTest` + `PluginDescriptorTest`.
+- [x] `PluginDescriptorTest` present and current; asserts `api-version == "26.1"`, the `worldcrud`
+      command, and the `worldcrud.admin`/`worldcrud.teleport` nodes — parses the shipped YAML with the
+      same SnakeYAML Paper uses.
+- [x] Releasable JAR inspected: `target/worldcrud-1.2.0.jar` embeds `version: '1.2.0'`,
+      `api-version: '26.1'`, main `org.xpfarm.worldcrud.WorldCRUDPlugin`; bytecode major 69 (Java 25).
+      Shade is a no-op here (all deps provided/test); `original-*` excluded at the CI release step.
+
+### Gate 7a — single-plugin runtime verification — PASS (with the limits below)
+Two disposable Legendary stack runs via `scripts/test-stack.sh` (image
+`05jchambers/legendary-minecraft-geyser-floodgate:latest`), the second on the final jar.
+
+- [x] Paper, Geyser, Floodgate, ViaVersion start together. Paper reached `Done (14.1s)!`; Java port
+      answered a real Minecraft handshake (`Paper 26.1.2 | protocol 775`, `0/20`). RCON `plugins`
+      listed all four **green**: floodgate, Geyser-Spigot, ViaVersion, WorldCRUD `1.2.0`. Zero
+      WorldCRUD exceptions/SEVERE across both boots.
+- [x] **Headline fix verified — a runtime-created world survives a restart.** Created `testpersist`
+      (NORMAL, border 500, difficulty HARD) and `sb1` (SKYBLOCK_CLASSIC), restarted the Paper container
+      against the same volume: onEnable logged `World registry ready: 5 registered, 0 adopted, 2
+      auto-loaded, 0 missing`; both worlds remained in `/worldcrud list` with `testpersist` border 500
+      and `sb1` type SKYBLOCK_CLASSIC (generator reattached); `worlds.yml` persisted
+      `border-radius: 500` + `difficulty: HARD` write-through.
+- [x] Commands/guards exercised over RCON: create (NORMAL + SKYBLOCK_CLASSIC); unknown type `FLAT`/`VOID`
+      rejected loudly with no world made; core guards refuse delete `world_nether`, rename
+      `world_the_end`, reset `world` each with an explicit "Core world cannot be …" message; `info world`
+      reports `World Border: None set` (border-threshold bug #5 fixed); `info <world>` shows the recorded
+      type (not UNKNOWN). Config reload is per-plugin.
+- [x] Ollama/Umami negative paths — N/A (no integrations).
+- [ ] **Not exercised (gate-7a limits, left unchecked deliberately):** sticky-logout **join restore**
+      needs a real player join (no client attaches to this headless stack) — the write-through store and
+      pure restore logic are unit-tested, but the actual join teleport was not observed; and any
+      Bedrock-client rendering. Both are gate-12 play-test obligations for the team on `play.xpfarm.org`.
+
+### Gate 7b — ecosystem matrix — NOT RUN
+- [ ] Out-of-band; no updater manifest change in this branch. Not a release prerequisite.
+
+### Gates 8–12 — release / updater / deploy / handoff — NOT PERFORMED (out of scope this run)
+- [ ] The work is an unpushed local branch. No tag, release, updater edit, or deployment. **Rollback:**
+      the branch is isolated; `main` is untouched. `worlds.yml` is new machine-written state created on
+      first enable; removing the plugin leaves worlds on disk (Paper still owns them).
+
+---
+
+The `1.1.2` sections below are historical (prior patch). This file did not exist before `1.1.2`.
 
 ## 1. Scope
 
