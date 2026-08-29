@@ -295,49 +295,56 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         return true;
     }
     
+    /**
+     * Pure parse of a difficulty argument into a Bukkit {@link Difficulty}. Accepts the four
+     * names ({@code peaceful/easy/normal/hard}, case-insensitive) and the numeric aliases
+     * {@code 0..3}. Anything else — including {@code null} and blank — yields
+     * {@link Optional#empty()}. Server-free; unit-tested.
+     */
+    static Optional<Difficulty> parseDifficulty(String value) {
+        if (value == null) {
+            return Optional.empty();
+        }
+        switch (value.trim().toLowerCase()) {
+            case "peaceful":
+            case "0":
+                return Optional.of(Difficulty.PEACEFUL);
+            case "easy":
+            case "1":
+                return Optional.of(Difficulty.EASY);
+            case "normal":
+            case "2":
+                return Optional.of(Difficulty.NORMAL);
+            case "hard":
+            case "3":
+                return Optional.of(Difficulty.HARD);
+            default:
+                return Optional.empty();
+        }
+    }
+
     private boolean handleDifficultyCommand(CommandSender sender, String[] args) {
         if (!requireAdmin(sender)) return true;
-        
+
         if (args.length < 2) {
             plugin.sendMessage(sender, "Usage: /worldcrud difficulty <difficulty> [player]", NamedTextColor.YELLOW);
-            plugin.sendMessage(sender, "       /worldcrud difficulty <difficulty> - Set difficulty for all players in current world", NamedTextColor.GRAY);
-            plugin.sendMessage(sender, "       /worldcrud difficulty <difficulty> <player> - Set difficulty for specific player's world", NamedTextColor.GRAY);
+            plugin.sendMessage(sender, "       Set the difficulty of a world.", NamedTextColor.GRAY);
+            plugin.sendMessage(sender, "       /worldcrud difficulty <difficulty> - Set the difficulty of your current world", NamedTextColor.GRAY);
+            plugin.sendMessage(sender, "       /worldcrud difficulty <difficulty> <player> - Set the difficulty of the world that player is standing in", NamedTextColor.GRAY);
             plugin.sendMessage(sender, "Available difficulties: peaceful, easy, normal, hard", NamedTextColor.GRAY);
             return true;
         }
-        
+
         String difficultyString = args[1].toLowerCase();
-        Difficulty difficulty;
-        
-        try {
-            switch (difficultyString) {
-                case "peaceful":
-                case "0":
-                    difficulty = Difficulty.PEACEFUL;
-                    break;
-                case "easy":
-                case "1":
-                    difficulty = Difficulty.EASY;
-                    break;
-                case "normal":
-                case "2":
-                    difficulty = Difficulty.NORMAL;
-                    break;
-                case "hard":
-                case "3":
-                    difficulty = Difficulty.HARD;
-                    break;
-                default:
-                    plugin.sendMessage(sender, "Invalid difficulty: " + difficultyString, NamedTextColor.RED);
-                    plugin.sendMessage(sender, "Available difficulties: peaceful, easy, normal, hard", NamedTextColor.GRAY);
-                    return true;
-            }
-        } catch (Exception e) {
+        Optional<Difficulty> parsed = parseDifficulty(difficultyString);
+        if (parsed.isEmpty()) {
             plugin.sendMessage(sender, "Invalid difficulty: " + difficultyString, NamedTextColor.RED);
+            plugin.sendMessage(sender, "Available difficulties: peaceful, easy, normal, hard", NamedTextColor.GRAY);
             return true;
         }
-        
-        // If player specified, set difficulty for that player's world
+        Difficulty difficulty = parsed.get();
+
+        // If a player is specified, they only PICK the world — the one they are standing in.
         if (args.length >= 3) {
             String targetPlayerName = args[2];
             Player targetPlayer = PlayerLookup.resolveAllowingPartial(targetPlayerName).orElse(null);
@@ -349,23 +356,25 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
 
             World playerWorld = targetPlayer.getWorld();
             playerWorld.setDifficulty(difficulty);
-            
-            plugin.sendMessage(sender, "Set difficulty to " + difficulty.name().toLowerCase() + " for world: " + playerWorld.getName() + " (player " + targetPlayer.getName() + ")", NamedTextColor.GREEN);
-            plugin.sendMessage(targetPlayer, "World difficulty has been set to: " + difficulty.name().toLowerCase(), NamedTextColor.GREEN);
-            
+            plugin.getWorldManager().getRegistry().updateDifficulty(playerWorld.getName(), difficulty);
+
+            plugin.sendMessage(sender, "Set difficulty to " + difficulty.name().toLowerCase() + " for world: " + playerWorld.getName() + " (selected via player " + targetPlayer.getName() + ")", NamedTextColor.GREEN);
+            plugin.sendMessage(targetPlayer, "The difficulty of your world has been set to: " + difficulty.name().toLowerCase(), NamedTextColor.GREEN);
+
             return true;
         }
-        
-        // Set difficulty for sender's current world or all worlds if console
+
+        // No player given: use the sender's current world. Console must name a player to pick a world.
         if (!(sender instanceof Player)) {
-            plugin.sendMessage(sender, "Console must specify a player: /worldcrud difficulty <difficulty> <player>", NamedTextColor.RED);
+            plugin.sendMessage(sender, "Console must specify a player to select a world: /worldcrud difficulty <difficulty> <player>", NamedTextColor.RED);
             return true;
         }
-        
+
         Player player = (Player) sender;
         World currentWorld = player.getWorld();
         currentWorld.setDifficulty(difficulty);
-        
+        plugin.getWorldManager().getRegistry().updateDifficulty(currentWorld.getName(), difficulty);
+
         plugin.sendMessage(sender, "Set difficulty to " + difficulty.name().toLowerCase() + " for world: " + currentWorld.getName(), NamedTextColor.GREEN);
         return true;
     }
@@ -413,38 +422,18 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleSetDifficulty(CommandSender sender, World world, String value) {
-        try {
-            Difficulty difficulty;
-            switch (value.toLowerCase()) {
-                case "peaceful":
-                case "0":
-                    difficulty = Difficulty.PEACEFUL;
-                    break;
-                case "easy":
-                case "1":
-                    difficulty = Difficulty.EASY;
-                    break;
-                case "normal":
-                case "2":
-                    difficulty = Difficulty.NORMAL;
-                    break;
-                case "hard":
-                case "3":
-                    difficulty = Difficulty.HARD;
-                    break;
-                default:
-                    plugin.sendMessage(sender, "Invalid difficulty: " + value, NamedTextColor.RED);
-                    plugin.sendMessage(sender, "Available difficulties: peaceful, easy, normal, hard", NamedTextColor.GRAY);
-                    return true;
-            }
-            
-            world.setDifficulty(difficulty);
-            plugin.sendMessage(sender, "Set difficulty to " + difficulty.name().toLowerCase() + " for world: " + world.getName(), NamedTextColor.GREEN);
-            return true;
-        } catch (Exception e) {
-            plugin.sendMessage(sender, "Failed to set difficulty for world: " + world.getName(), NamedTextColor.RED);
+        Optional<Difficulty> parsed = parseDifficulty(value);
+        if (parsed.isEmpty()) {
+            plugin.sendMessage(sender, "Invalid difficulty: " + value, NamedTextColor.RED);
+            plugin.sendMessage(sender, "Available difficulties: peaceful, easy, normal, hard", NamedTextColor.GRAY);
             return true;
         }
+
+        Difficulty difficulty = parsed.get();
+        world.setDifficulty(difficulty);
+        plugin.getWorldManager().getRegistry().updateDifficulty(world.getName(), difficulty);
+        plugin.sendMessage(sender, "Set difficulty to " + difficulty.name().toLowerCase() + " for world: " + world.getName(), NamedTextColor.GREEN);
+        return true;
     }
     
     private boolean handleSetWeather(CommandSender sender, World world, String value) {
@@ -583,17 +572,19 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                     return true;
             }
             
-            // Note: Setting default gamemode for a world requires changing the world's properties
-            // This is a basic implementation - in a full plugin you might want to store this in config
-            plugin.sendMessage(sender, "Note: This sets the default gamemode preference for world: " + world.getName(), NamedTextColor.YELLOW);
-            plugin.sendMessage(sender, "Gamemode setting " + gameMode.name().toLowerCase() + " noted for world: " + world.getName(), NamedTextColor.GREEN);
-            
-            // For demonstration, we could change all current players in the world to this gamemode
+            // This only changes the gamemode of players currently online in the world; there is
+            // no persisted per-world default gamemode yet (a join listener for that is future work).
+            int changed = 0;
             for (Player player : world.getPlayers()) {
                 player.setGameMode(gameMode);
                 plugin.sendMessage(player, "Your gamemode has been changed to: " + gameMode.name().toLowerCase(), NamedTextColor.GREEN);
+                changed++;
             }
-            
+
+            plugin.sendMessage(sender, "Set gamemode to " + gameMode.name().toLowerCase() + " for " + changed
+                    + " online player(s) in " + world.getName() + ".", NamedTextColor.GREEN);
+            plugin.sendMessage(sender, "Note: this is not a persisted per-world default; players joining later keep their own gamemode.", NamedTextColor.YELLOW);
+
             return true;
         } catch (Exception e) {
             plugin.sendMessage(sender, "Failed to set gamemode for world: " + world.getName(), NamedTextColor.RED);
@@ -744,7 +735,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
     }
     
     private boolean handleVersionCommand(CommandSender sender, String[] args) {
-        String version = plugin.getDescription().getVersion();
+        String version = plugin.getPluginMeta().getVersion();
         sender.sendMessage(Component.text("WorldCRUD Plugin", NamedTextColor.GOLD)
                 .append(Component.text(" v" + version, NamedTextColor.YELLOW)));
         sender.sendMessage(Component.text("Author: ", NamedTextColor.GRAY)
@@ -1020,7 +1011,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(Component.text("/worldcrud tpall <n>", NamedTextColor.YELLOW)
                 .append(Component.text(" - Teleport all players to a world", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud difficulty <level> [player]", NamedTextColor.YELLOW)
-                .append(Component.text(" - Set world difficulty", NamedTextColor.GRAY)));
+                .append(Component.text(" - Set the difficulty of a world", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud set <n> <setting> <value>", NamedTextColor.YELLOW)
                 .append(Component.text(" - Set world properties", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud setspawn <name>", NamedTextColor.YELLOW)
