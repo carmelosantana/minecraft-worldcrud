@@ -2,7 +2,6 @@ package org.xpfarm.worldcrud.generators;
 
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.Random;
@@ -38,9 +37,10 @@ public class ClassicSkyblockGenerator extends SkyblockGenerator {
         
         // Generate classic oak tree on the island
         generateClassicTree(chunkData);
-        
-        // Set biome to plains for optimal growth
-        setBiome(chunkData, Biome.PLAINS);
+
+        // Biome is left server-default (void): Paper 26.1's ChunkGenerator.ChunkData exposes
+        // no setBiome, so a per-island biome override would need a BiomeProvider, which this
+        // minimal void generator does not warrant.
     }
     
     /**
@@ -73,15 +73,7 @@ public class ClassicSkyblockGenerator extends SkyblockGenerator {
         // Place a few extra leaves for natural look
         placeBlock(chunkData, 0, 6, 0, Material.OAK_LEAVES);
     }
-    
-    /**
-     * Set biome for the entire chunk to ensure proper grass growth and mob spawning
-     */
-    private void setBiome(ChunkData chunkData, Biome biome) {
-        // Modern Minecraft biome setting would be handled by the server
-        // This is a placeholder for biome awareness
-    }
-    
+
     @Override
     public void populateIsland(World world, Random random, int chunkX, int chunkZ) {
         super.populateIsland(world, random, chunkX, chunkZ);

@@ -39,16 +39,16 @@ public class PlayerEventListener implements Listener {
             @Override
             public void run() {
                 try {
-                    boolean teleported = playerDataManager.teleportToLastWorld(player);
-                    
+                    boolean teleported = playerDataManager.restoreLastLocation(player);
+
                     if (teleported) {
-                        plugin.logDebug("Successfully teleported " + player.getName() + " to last world on join");
+                        plugin.logDebug("Successfully restored " + player.getName() + " to last location on join");
                     } else {
-                        plugin.logDebug("No teleportation needed for " + player.getName() + " on join");
-                        // Record current world as last world if none exists
-                        if (playerDataManager.getLastWorld(player) == null) {
-                            playerDataManager.setLastWorld(player, player.getWorld());
-                            plugin.logDebug("Recorded initial world for " + player.getName() + ": " + player.getWorld().getName());
+                        plugin.logDebug("No restore needed for " + player.getName() + " on join");
+                        // Record current full location if none stored yet.
+                        if (playerDataManager.getLastLocation(player) == null) {
+                            playerDataManager.setLastLocation(player);
+                            plugin.logDebug("Recorded initial location for " + player.getName() + ": " + player.getWorld().getName());
                         }
                     }
                 } catch (Exception e) {
@@ -70,17 +70,17 @@ public class PlayerEventListener implements Listener {
         }
         
         try {
-            // Record the world they're leaving as their last world
+            // Record the exact location they're leaving as their last location.
             String currentWorldName = player.getWorld().getName();
-            
+
             if (playerDataManager.isStickyLogoutEnabled(currentWorldName)) {
-                playerDataManager.setLastWorld(player, currentWorldName);
-                plugin.logDebug("Recorded logout world for " + player.getName() + ": " + currentWorldName);
+                playerDataManager.setLastLocation(player);
+                plugin.logDebug("Recorded logout location for " + player.getName() + ": " + currentWorldName);
             } else {
                 plugin.logDebug("Sticky logout disabled for world " + currentWorldName + ", not recording for " + player.getName());
             }
         } catch (Exception e) {
-            plugin.getLogger().warning("Error recording last world for " + player.getName() + ": " + e.getMessage());
+            plugin.getLogger().warning("Error recording last location for " + player.getName() + ": " + e.getMessage());
         }
     }
     
@@ -96,17 +96,17 @@ public class PlayerEventListener implements Listener {
         }
         
         try {
-            // Record the new world as their current world
+            // Record the exact location in the new world as their current location.
             String newWorldName = player.getWorld().getName();
-            
+
             if (playerDataManager.isStickyLogoutEnabled(newWorldName)) {
-                playerDataManager.setLastWorld(player, newWorldName);
-                plugin.logDebug("Updated last world for " + player.getName() + " to: " + newWorldName);
+                playerDataManager.setLastLocation(player);
+                plugin.logDebug("Updated last location for " + player.getName() + " to: " + newWorldName);
             } else {
                 plugin.logDebug("Sticky logout disabled for world " + newWorldName + ", not updating for " + player.getName());
             }
         } catch (Exception e) {
-            plugin.getLogger().warning("Error updating last world for " + player.getName() + ": " + e.getMessage());
+            plugin.getLogger().warning("Error updating last location for " + player.getName() + ": " + e.getMessage());
         }
     }
 }

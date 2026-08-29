@@ -900,44 +900,83 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         PlayerDataManager playerDataManager = plugin.getPlayerDataManager();
         
         switch (subCommand) {
-            case "list":
-                int count = playerDataManager.getTrackedPlayerCount();
+            case "list": {
+                Map<UUID, LogoutLocation> stored = playerDataManager.getAllLastLocations();
                 plugin.sendMessage(sender, "=== Player Data Summary ===", NamedTextColor.GOLD);
-                plugin.sendMessage(sender, "Total tracked players: " + count, NamedTextColor.AQUA);
-                
-                if (count > 0) {
-                    plugin.sendMessage(sender, "Use '/worldcrud playerdata player <name>' for specific details", NamedTextColor.GRAY);
+                plugin.sendMessage(sender, "Total tracked players: " + stored.size(), NamedTextColor.AQUA);
+
+                final int cap = 50;
+                int shown = 0;
+                for (Map.Entry<UUID, LogoutLocation> entry : stored.entrySet()) {
+                    if (shown >= cap) {
+                        plugin.sendMessage(sender, "... and " + (stored.size() - cap)
+                                + " more (use 'player <name>' for details)", NamedTextColor.GRAY);
+                        break;
+                    }
+                    UUID uuid = entry.getKey();
+                    String name = Bukkit.getOfflinePlayer(uuid).getName();
+                    String label = name != null ? name : uuid.toString();
+                    plugin.sendMessage(sender, "- " + label + ": " + describeLocation(entry.getValue()),
+                                     NamedTextColor.AQUA);
+                    shown++;
                 }
                 break;
-                
+            }
+
             case "clear":
                 playerDataManager.clearAllData();
                 plugin.sendMessage(sender, "All player data cleared", NamedTextColor.YELLOW);
                 break;
-                
-            case "player":
+
+            case "player": {
                 if (args.length < 3) {
                     plugin.sendMessage(sender, "Usage: /worldcrud playerdata player <player_name>", NamedTextColor.YELLOW);
                     return true;
                 }
-                
+
                 String playerName = args[2];
-                Player targetPlayer = PlayerLookup.resolveAllowingPartial(playerName).orElse(null);
-                
-                if (targetPlayer != null) {
-                    String lastWorld = playerDataManager.getLastWorld(targetPlayer);
-                    String currentWorld = targetPlayer.getWorld().getName();
+
+                // Prefer an online player (Floodgate-aware); fall back to a stored offline UUID.
+                Player onlinePlayer = PlayerLookup.resolveAllowingPartial(playerName).orElse(null);
+                if (onlinePlayer != null) {
+                    LogoutLocation last = playerDataManager.getLastLocation(onlinePlayer);
+                    String currentWorld = onlinePlayer.getWorld().getName();
                     boolean stickyEnabled = playerDataManager.isStickyLogoutEnabled(currentWorld);
-                    
-                    plugin.sendMessage(sender, "=== Player Data: " + targetPlayer.getName() + " ===", NamedTextColor.GOLD);
+
+                    plugin.sendMessage(sender, "=== Player Data: " + onlinePlayer.getName() + " (online) ===", NamedTextColor.GOLD);
                     plugin.sendMessage(sender, "Current World: " + currentWorld, NamedTextColor.AQUA);
-                    plugin.sendMessage(sender, "Last World: " + (lastWorld != null ? lastWorld : "None"), NamedTextColor.AQUA);
-                    plugin.sendMessage(sender, "Sticky Logout: " + (stickyEnabled ? "Enabled" : "Disabled"), 
+                    plugin.sendMessage(sender, "Last Location: " + describeLocation(last), NamedTextColor.AQUA);
+                    plugin.sendMessage(sender, "Sticky Logout: " + (stickyEnabled ? "Enabled" : "Disabled"),
+                                     stickyEnabled ? NamedTextColor.GREEN : NamedTextColor.RED);
+                    break;
+                }
+
+                // Offline: match the typed name against stored UUIDs. Offline names are
+                // best-effort (Bukkit's cache may return null for a never-seen profile).
+                UUID matchedUuid = null;
+                LogoutLocation matchedLocation = null;
+                for (Map.Entry<UUID, LogoutLocation> entry : playerDataManager.getAllLastLocations().entrySet()) {
+                    String offlineName = Bukkit.getOfflinePlayer(entry.getKey()).getName();
+                    if (offlineName != null && offlineName.equalsIgnoreCase(playerName)) {
+                        matchedUuid = entry.getKey();
+                        matchedLocation = entry.getValue();
+                        break;
+                    }
+                }
+
+                if (matchedUuid != null) {
+                    plugin.sendMessage(sender, "=== Player Data: " + playerName + " (offline) ===", NamedTextColor.GOLD);
+                    plugin.sendMessage(sender, "UUID: " + matchedUuid, NamedTextColor.GRAY);
+                    plugin.sendMessage(sender, "Last Location: " + describeLocation(matchedLocation), NamedTextColor.AQUA);
+                    boolean stickyEnabled = matchedLocation != null
+                            && playerDataManager.isStickyLogoutEnabled(matchedLocation.getWorld());
+                    plugin.sendMessage(sender, "Sticky Logout: " + (stickyEnabled ? "Enabled" : "Disabled"),
                                      stickyEnabled ? NamedTextColor.GREEN : NamedTextColor.RED);
                 } else {
                     plugin.sendMessage(sender, PlayerLookup.noSuchPlayerMessage(playerName, PlayerLookup.onlineNames()), NamedTextColor.RED);
                 }
                 break;
+            }
                 
             default:
                 plugin.sendMessage(sender, "Unknown playerdata subcommand: " + subCommand, NamedTextColor.RED);
@@ -947,7 +986,22 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         
         return true;
     }
-    
+
+    /**
+     * Human-readable one-line summary of a stored last location for the {@code playerdata}
+     * command, e.g. {@code world (12.3, 64.0, -8.5)} or {@code world (spawn)} for a legacy
+     * world-only entry.
+     */
+    private String describeLocation(LogoutLocation loc) {
+        if (loc == null) {
+            return "None";
+        }
+        if (!loc.hasCoords()) {
+            return loc.getWorld() + " (spawn)";
+        }
+        return String.format("%s (%.1f, %.1f, %.1f)", loc.getWorld(), loc.getX(), loc.getY(), loc.getZ());
+    }
+
     private void showHelp(CommandSender sender) {
         sender.sendMessage(Component.text("=== WorldCRUD Commands ===", NamedTextColor.GOLD));
         sender.sendMessage(Component.text("/worldcrud create <name> <type> [size]", NamedTextColor.YELLOW)
