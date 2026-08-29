@@ -55,4 +55,24 @@ class WorldManagerTest {
         assertFalse(WorldManager.isCoreWorldName("skyblock1", core));
         assertFalse(WorldManager.isCoreWorldName(null, core));
     }
+
+    @Test
+    void isCustomBorderIsFalseForVanillaDefaultDiameter() {
+        // The vanilla default world border is 59,999,968 blocks in diameter. The old
+        // `< 60000000` test wrongly flagged this as a ~29,999,984-block custom border on EVERY
+        // default world; the predicate must treat the vanilla default as "no custom border".
+        assertFalse(WorldManager.isCustomBorder(59_999_968.0));
+    }
+
+    @Test
+    void isCustomBorderIsTrueForGenuinelySmallerBorder() {
+        assertTrue(WorldManager.isCustomBorder(2000.0));
+    }
+
+    @Test
+    void isCustomBorderTreatsNearDefaultWithinToleranceAsDefault() {
+        // A value a hair under the default (floating-point drift) is still the vanilla default,
+        // not a deliberately-set custom border.
+        assertFalse(WorldManager.isCustomBorder(59_999_967.0));
+    }
 }

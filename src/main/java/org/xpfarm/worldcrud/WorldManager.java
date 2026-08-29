@@ -31,6 +31,20 @@ public class WorldManager {
      */
     private static final long MAIN_THREAD_STALL_WARN_MS = 1000L;
 
+    /**
+     * The diameter (in blocks) of the vanilla default world border: 59,999,968. A freshly
+     * created world reports this from {@code WorldBorder#getSize()} even though no border was
+     * ever explicitly set, so it must be recognised as "no custom border".
+     */
+    static final double VANILLA_DEFAULT_BORDER_DIAMETER = 59_999_968.0;
+
+    /**
+     * Slack allowed below {@link #VANILLA_DEFAULT_BORDER_DIAMETER} before a border counts as
+     * custom. Absorbs floating-point drift so a value a hair under the default is still treated
+     * as the default rather than as a deliberately-set ~30M-radius border.
+     */
+    private static final double BORDER_DEFAULT_TOLERANCE = 1.0;
+
     private final WorldCRUDPlugin plugin;
     private final Logger logger;
     private final Set<String> managedWorlds;
@@ -61,6 +75,18 @@ public class WorldManager {
      */
     static double borderDiameter(int radius) {
         return (double) radius * 2.0;
+    }
+
+    /**
+     * Whether {@code diameter} represents a genuinely-set custom world border rather than the
+     * vanilla default. Every default world reports {@link #VANILLA_DEFAULT_BORDER_DIAMETER}
+     * (59,999,968) from {@code WorldBorder#getSize()}; the old {@code < 60000000} test flagged
+     * that as a ~29,999,984-block custom border on every normal world. Anything at or above the
+     * default (within {@link #BORDER_DEFAULT_TOLERANCE}) is "no custom border"; only a
+     * genuinely-smaller diameter counts as custom. Pure and unit-tested.
+     */
+    static boolean isCustomBorder(double diameter) {
+        return diameter < VANILLA_DEFAULT_BORDER_DIAMETER - BORDER_DEFAULT_TOLERANCE;
     }
 
     /**
@@ -436,24 +462,124 @@ public class WorldManager {
         return true;
     }
     
+    /**
+     * Non-lossy reset: regenerate a world's terrain while preserving its persisted identity.
+     *
+     * <p>Unlike the old "delete + create with defaults", this recreates the world from the
+     * REGISTRY entry — the real type/generator/border/spawn/difficulty are snapshotted BEFORE the
+     * delete and re-applied afterward, so a skyblock world (or a world adopted via {@code load},
+     * which now carries a recorded type — Task 5 #8) resets to its real identity rather than
+     * silently becoming a default NORMAL world.
+     *
+     * <p><b>Async handling (approach a).</b> {@link #deleteWorld} deletes the folder off-thread
+     * and {@link #createWorld} refuses a name whose folder still exists on disk, so a naive
+     * delete-then-create would race. Reset instead deletes the folder <em>synchronously</em> here
+     * (reusing {@link #deleteWorldFolder}) and recreates only once the folder is confirmed gone —
+     * no window in which {@code createWorld}'s on-disk guard can trip. Reset is an occasional admin
+     * command, so the brief main-thread I/O is an acceptable trade for a simple, correct ordering.
+     *
+     * <p><b>Failure contract.</b> If the synchronous folder delete fails, the world is reloaded
+     * from its snapshot and {@code false} is returned — nothing is lost. If the delete succeeds but
+     * the recreate fails, a SEVERE line is logged and a single best-effort recreate is retried;
+     * should that also fail the world is reported gone (folder was regenerable terrain, and its
+     * registry entry is retained so the world can be re-created or reconnected). Callers get
+     * {@code false} and an operator sees exactly what happened in the log.
+     */
     public boolean resetWorld(String worldName) {
         if (worldName == null || worldName.trim().isEmpty()) {
             return false;
         }
-        
-        worldName = worldName.trim();
-        WorldTypes worldType = worldTypeMap.get(worldName);
-        
+
+        final String name = worldName.trim();
+
+        // Core guard (bug #3): never wipe a server core world.
+        if (registry.isCore(name)) {
+            plugin.logDebug("Refusing to reset core world: " + name);
+            return false;
+        }
+
+        World world = Bukkit.getWorld(name);
+        if (world == null) {
+            plugin.logDebug("World " + name + " is not loaded; cannot reset");
+            return false;
+        }
+
+        // Snapshot the persisted identity BEFORE deleting so we recreate from the entry, not from
+        // scratch with defaults. Fall back to the in-memory type map for anything not yet in the
+        // registry.
+        WorldEntry snapshot = registry.get(name);
+        WorldTypes worldType = snapshot != null ? snapshot.getType() : worldTypeMap.get(name);
         if (worldType == null) {
             worldType = WorldTypes.NORMAL;
         }
-        
-        // Delete and recreate
-        if (deleteWorld(worldName)) {
-            return createWorld(worldName, worldType);
+        int borderRadius = snapshot != null ? snapshot.getBorderRadius() : -1;
+        WorldEntry.Spawn spawn = snapshot != null ? snapshot.getSpawn() : null;
+        Difficulty difficulty = snapshot != null ? snapshot.getDifficulty() : null;
+        boolean autoLoad = snapshot != null ? snapshot.isAutoLoad() : true;
+        World.Environment environment = snapshot != null ? snapshot.getEnvironment() : world.getEnvironment();
+        String generatorId = snapshot != null ? snapshot.getGenerator() : null;
+
+        // --- Synchronous main-thread section: teleport out + unload. Timed for a stall warning.
+        long start = System.currentTimeMillis();
+        Location spawnLocation = Bukkit.getWorlds().get(0).getSpawnLocation();
+        for (Player player : world.getPlayers()) {
+            player.teleport(spawnLocation);
+            plugin.sendMessage(player, "You have been teleported out of " + name + " as it's being reset", NamedTextColor.YELLOW);
         }
-        
-        return false;
+
+        File worldFolder = world.getWorldFolder();
+        boolean unloaded = Bukkit.unloadWorld(world, false);
+        long elapsed = System.currentTimeMillis() - start;
+        if (elapsed > MAIN_THREAD_STALL_WARN_MS) {
+            logger.warning("resetWorld unload for '" + name + "' blocked the main thread for "
+                    + elapsed + " ms (threshold " + MAIN_THREAD_STALL_WARN_MS + " ms)");
+        }
+        if (!unloaded) {
+            plugin.logDebug("Failed to unload world " + name + " for reset");
+            return false;
+        }
+
+        // Delete the folder SYNCHRONOUSLY (approach a) so createWorld's on-disk guard cannot trip.
+        if (!deleteWorldFolder(worldFolder.toPath())) {
+            logger.severe("Failed to delete world folder for reset of '" + name
+                    + "'; reloading the original world so it is not left offline.");
+            reloadWorld(name, environment, generatorId);
+            return false;
+        }
+
+        // Recreate from the snapshot. createWorld re-registers a fresh entry with the correct
+        // type/generator/border and re-populates a skyblock island.
+        if (!createWorld(name, worldType, borderRadius > 0 ? borderRadius : -1)) {
+            logger.severe("Reset of '" + name + "': folder deleted but recreate failed; "
+                    + "retrying once from snapshot.");
+            if (!createWorld(name, worldType, borderRadius > 0 ? borderRadius : -1)) {
+                logger.severe("Reset of '" + name + "' FAILED: world could not be recreated and is "
+                        + "now gone. Its registry entry is retained; re-create or reconnect it.");
+                return false;
+            }
+        }
+
+        // Re-apply the settings createWorld does not carry: spawn override and difficulty. Keep the
+        // registry entry in step so the reset preserves the world's persisted settings.
+        World reset = Bukkit.getWorld(name);
+        if (reset != null) {
+            if (spawn != null) {
+                reset.setSpawnLocation(new Location(
+                        reset, spawn.getX(), spawn.getY(), spawn.getZ(), spawn.getYaw(), spawn.getPitch()));
+                registry.updateSpawn(name, spawn);
+            }
+            if (difficulty != null) {
+                reset.setDifficulty(difficulty);
+                registry.updateDifficulty(name, difficulty);
+            }
+        }
+        // Preserve the original auto-load flag (createWorld defaults it to true).
+        if (!autoLoad) {
+            registry.setAutoLoad(name, false);
+        }
+
+        plugin.logDebug("Reset world " + name + " (type " + worldType + ")");
+        return true;
     }
     
     public boolean clearWorld(String worldName) {
@@ -534,7 +660,13 @@ public class WorldManager {
         }
         
         WorldBorder border = world.getWorldBorder();
-        return (int) (border.getSize() / 2); // Convert diameter back to radius
+        double diameter = border.getSize();
+        // Bug #5: a default world reports the vanilla 59,999,968 diameter even though no border
+        // was set. Report -1 ("none") for the default instead of a bogus ~30M radius.
+        if (!isCustomBorder(diameter)) {
+            return -1;
+        }
+        return (int) (diameter / 2); // Convert diameter back to radius
     }
 
     public boolean loadWorld(String worldName) {
@@ -697,11 +829,11 @@ public class WorldManager {
             this.spawnLocation = world.getSpawnLocation();
             this.hasSpawn = spawnLocation != null;
             
-            // Get world border info
+            // Get world border info. The vanilla default diameter (59,999,968) must NOT be
+            // reported as a custom border — see WorldManager.isCustomBorder (bug #5).
             WorldBorder border = world.getWorldBorder();
             double borderSize = border.getSize();
-            // Default world border size is usually 60,000,000 blocks diameter
-            if (borderSize < 60000000) {
+            if (isCustomBorder(borderSize)) {
                 this.hasBorder = true;
                 this.borderRadius = (int) (borderSize / 2);
             } else {
