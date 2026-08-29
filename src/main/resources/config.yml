@@ -1,16 +1,14 @@
-default-world-type: NORMAL
 debug-mode: false
-allowed-types:
-  - NORMAL
-  - FLAT
-  - ISLAND
-  - VOID
 
 # Sticky Logout Configuration
+# When enabled, a player who quits is returned on next join to their exact last
+# location — the world *and* coordinates where they logged out. Player data is
+# persisted write-through (on quit / world change), so a restart or crash does
+# not lose it.
 sticky-logout:
   # Global sticky logout setting
   enabled: true
-  
+
   # Per-world sticky logout settings
   # If not specified, worlds default to enabled (if global is enabled)
   worlds:
@@ -21,7 +19,7 @@ sticky-logout:
     #   enabled: false
     # creative_world:
     #   enabled: false
-    
+
     # You can add specific world configurations here
     # Format:
     # worldname:

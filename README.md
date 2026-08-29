@@ -5,9 +5,14 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 ## Features
 
 ### 🌍 World Generation
-- Supports `NORMAL` world type with reliable generation
+- Supports the `NORMAL` and `SKYBLOCK_CLASSIC` world types
 - World border support for creating intentionally small worlds
 - Easy world creation with simple commands
+
+### 💾 Persistent World Registry
+- All worlds are tracked in a persistent `worlds.yml` registry in the plugin data folder
+- Worlds created at runtime survive server restarts and auto-load at startup
+- On first boot, existing on-disk worlds (including the core main/nether/end) are adopted into the registry
 
 ### 🌎 World Borders
 - Set world borders during creation or for existing worlds
@@ -25,7 +30,13 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 - Permission checks for all operations
 - Custom spawn setting and entity clearing
 
+### 📌 Sticky Logout
+- Returns a player to their exact last location (world + coordinates) on next join
+- Per-world configurable in `config.yml`
+- Persisted write-through so a restart or crash does not lose player positions
+
 ### 🔐 Permissions
+- Relies on Bukkit permission nodes; management is deferred to a permissions plugin (LuckPerms)
 - `worldcrud.admin` → Full access to all commands
 - `worldcrud.teleport` → Allows teleporting to registered worlds
 
@@ -43,25 +54,38 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 | `/worldcrud delete <name>` | Delete the specified world | `worldcrud.admin` |
 | `/worldcrud rename <old> <new>` | Rename an existing world | `worldcrud.admin` |
 | `/worldcrud teleport <name>` | Teleport to a world | `worldcrud.teleport` |
+| `/worldcrud tp <name> [player]` | Teleport yourself or another player to a world | `worldcrud.teleport` |
+| `/worldcrud tpall <name>` | Teleport all online players to a world | `worldcrud.admin` |
+| `/worldcrud difficulty <level> [world]` | Set a world's difficulty (persisted) | `worldcrud.admin` |
 | `/worldcrud setspawn <name>` | Set spawn point | `worldcrud.admin` |
 | `/worldcrud reset <name>` | Reset to original state | `worldcrud.admin` |
 | `/worldcrud clear <name>` | Remove entities and drops | `worldcrud.admin` |
 | `/worldcrud save <name>` | Save the world state | `worldcrud.admin` |
 | `/worldcrud load <name>` | Load the world | `worldcrud.admin` |
 | `/worldcrud border <name> <size>` | Set world border for existing world | `worldcrud.admin` |
+| `/worldcrud sticky <enable\|disable\|status\|world>` | Manage sticky-logout behavior | `worldcrud.admin` |
+| `/worldcrud playerdata <list\|player>` | Inspect stored player data | `worldcrud.admin` |
 | `/worldcrud info [name]` | Get info on world (including border) | All |
 | `/worldcrud list` | List all worlds | All |
 | `/worldcrud help` | Show command help | All |
 | `/worldcrud version` | Show plugin version | All |
 | `/worldcrud reload` | Reload config | `worldcrud.admin` |
-| `/worldcrud permissions` | View plugin permissions | All |
 | `/worldcrud debug <on\|off>` | Toggle debug logs | `worldcrud.admin` |
+
+Permission checks use the Bukkit permission nodes `worldcrud.admin` and `worldcrud.teleport`. WorldCRUD does not manage permissions itself — grant these nodes with a permissions plugin such as LuckPerms.
 
 ## World Types
 
 - **NORMAL** - Standard overworld generation with all biomes
+- **SKYBLOCK_CLASSIC** - A void world with a small L-shaped starter island: a dirt/grass platform with an oak tree and a starter chest
 
-> **Note:** Previous versions supported FLAT, ISLAND, and VOID world types, but they have been removed for stability. Only the NORMAL type is now supported, ensuring reliable world generation across all Paper server versions.
+Create a classic skyblock world with:
+
+```
+/worldcrud create myisland SKYBLOCK_CLASSIC
+```
+
+An unknown world type is rejected on `create` with an error (no silent fallback). A missing type argument is not accepted — a type is required.
 
 ## World Borders
 
@@ -76,7 +100,7 @@ The size parameter represents the radius in blocks from the center. For example:
 
 ## Installation
 
-1. Download the latest `worldcrud-1.0.0.jar` from the releases
+1. Download the latest `worldcrud-1.2.0.jar` from the releases
 2. Place the JAR file in your server's `plugins` folder
 3. Restart your server
 4. The plugin will create a default configuration file
@@ -86,10 +110,15 @@ The size parameter represents the radius in blocks from the center. For example:
 Edit `plugins/WorldCRUD/config.yml`:
 
 ```yaml
-default-world-type: NORMAL
 debug-mode: false
-allowed-types:
-  - NORMAL
+
+# Sticky Logout Configuration
+sticky-logout:
+  enabled: true
+  worlds:
+    # Optional per-world overrides, e.g.:
+    # world_nether:
+    #   enabled: false
 ```
 
 ## Development
@@ -151,10 +180,14 @@ docker-compose up -d
 
 ## Permissions
 
-The plugin uses two main permissions:
+WorldCRUD relies on Bukkit permission nodes and defers permission management to a dedicated permissions plugin such as [LuckPerms](https://luckperms.net/). It does not store or manage permissions itself; the former in-plugin `setpermission` / `removepermission` / `listpermissions` commands have been removed. Grant the following nodes with your permissions plugin:
 
 - `worldcrud.admin` - Full access to all commands (default: op)
 - `worldcrud.teleport` - Allows teleporting to worlds (default: op)
+
+## Sticky logout
+
+When sticky logout is enabled, a player who quits is returned on their next join to the exact location — world and coordinates — where they logged out. It is configurable per-world in `config.yml`, and player data is persisted write-through (on quit and world change), so a restart or crash does not lose positions.
 
 ## Support
 
