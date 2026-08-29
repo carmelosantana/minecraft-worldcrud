@@ -145,4 +145,29 @@ class WorldFoldersTest {
         mkdir(dimShared, "region");
         assertEquals(classic, WorldFolders.resolveExisting(container, "world", "shared"));
     }
+
+    @Test
+    void resolveExisting_nullForNullOrBlankName(@TempDir File container) {
+        assertNull(WorldFolders.resolveExisting(container, "world", null));
+        assertNull(WorldFolders.resolveExisting(container, "world", "   "));
+    }
+
+    @Test
+    void resolveExisting_nullForNullContainer() {
+        assertNull(WorldFolders.resolveExisting(null, "world", "anyworld"));
+    }
+
+    @Test
+    void resolveExisting_blankPrimaryFallsBackToClassicOnly(@TempDir File container) throws IOException {
+        // With no primary world to anchor the dimension root, only the classic candidate is checked.
+        File classic = mkdir(container, "classiconly");
+        mkdir(classic, "region");
+        assertEquals(classic, WorldFolders.resolveExisting(container, null, "classiconly"));
+        assertNull(WorldFolders.resolveExisting(container, "  ", "missingdim"));
+    }
+
+    @Test
+    void dimensionsDir_nullContainer() {
+        assertNull(WorldFolders.dimensionsDir(null, "world"));
+    }
 }
