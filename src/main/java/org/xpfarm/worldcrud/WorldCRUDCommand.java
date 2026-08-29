@@ -635,7 +635,12 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         }
         
         String worldName = args[1];
-        
+
+        if (worldManager.getRegistry().isCore(worldName)) {
+            plugin.sendMessage(sender, "Core world cannot be reset: " + worldName, NamedTextColor.RED);
+            return true;
+        }
+
         if (worldManager.resetWorld(worldName)) {
             plugin.sendMessage(sender, "Successfully reset world: " + worldName, NamedTextColor.GREEN);
         } else {
