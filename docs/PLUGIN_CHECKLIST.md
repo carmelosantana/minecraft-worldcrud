@@ -164,10 +164,12 @@ matrix run.
 
 - [x] Handoff recorded in this plugin checklist (four states, play-test obligation, rollback,
       limitations, migration/config notes, follow-up owner).
-- [ ] Handbook `CURRENT_STATE.md` release row set to `v1.3.1` in the working tree only — **NOT
-      committed**: the toolkit worktree carries another session's uncommitted rows (Flashlight,
-      TNT Library, Tuesday Twister), a WIP `bin/xpfarm-test-stack`, and 2 unpushed commits. Left
-      for human reconciliation, per the recorded handbook-concurrency gotcha.
+- [x] Handbook `CURRENT_STATE.md` reconciled (operator-directed): WorldCRUD release row → `v1.3.1`,
+      `Verified on` date bumped to `2026-08-30` (scoped honestly — WorldCRUD verified this pass; the
+      concurrent-pass rows Flashlight/TNT Library/Tuesday Twister were committed but flagged as not
+      independently re-verified here). Committed as `b00ef95` in `xpfarm-plugin-toolkit`, staging
+      **only** `CURRENT_STATE.md`; the unrelated `bin/xpfarm-test-stack` WIP was left uncommitted.
+      Not pushed (repo is local-only).
 
 ---
 
