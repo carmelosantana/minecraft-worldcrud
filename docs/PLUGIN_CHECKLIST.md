@@ -118,10 +118,56 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
       suite. No commit/push to the updater repo (no change to enroll).
 
 ### Gate 11 — Deployment readiness
-- [ ] Not yet recorded.
+- [x] Enrolled and ready for updater pickup. Deployment is out-of-band (the production server
+      installs an enrolled plugin on its next recreation); no operator deployment evidence relayed
+      to this toolkit. Not a gate; not blocking.
 
-### Gate 12 — Handoff
-- [ ] Not yet recorded.
+### Gate 12 — Handoff — four states (2026-08-30)
+- **Source**: `carmelosantana/minecraft-worldcrud`, `origin/main` @ `df13c66` (fast-forwarded
+  `645bd79..df13c66`, carrying the prior unpushed `8682b4c` doc reconciliation). Post-release
+  doc-evidence commits (gates 8-10, 12) live on branch `fix/creative-void-protection-1.3.1` and
+  are fast-forwarded onto `main` at the end of this pass.
+- **Published**: tag `v1.3.1` on `df13c66`; release draft=false/prerelease=false. main run
+  `33325548447` = success (pre-tag); tag run `33325616735` = success. Assets: exactly
+  `worldcrud-1.3.1.jar` + `SHA256SUMS.txt` (no `original-*`); `sha256sum --check` = OK.
+  URL: https://github.com/carmelosantana/minecraft-worldcrud/releases/tag/v1.3.1
+- **Updater**: `plugins.json` entry unchanged and correct — `destination: worldcrud.jar`,
+  `enabled` (absent → true), **no pin** → resolves latest (`v1.3.1`). Disposable-sandbox dry-run
+  resolved and installed `v1.3.1`; no manifest commit needed.
+- **Deployed**: enrolled; **deployment state unknown to this toolkit** (no operator evidence relayed).
+
+**Client play-test obligation (owner: Carmelo Santana; target: on/before 2026-09-13, next
+`play.xpfarm.org` play-test after pickup):** gate 7a is headless, so the *live* fix behaviors are
+unverified by a client and must be play-tested on a real **Java** client (Bedrock untested per the
+original report):
+  1. Break the bedrock floor of the `creative` world and fall below Y=-64 → player is teleported
+     back to spawn and takes **no** void death (VOID damage cancelled).
+  2. Attempt to break a bedrock floor block → the break is cancelled (with `protect-floor: true`).
+  3. Also confirm `play.xpfarm.org` Java + Bedrock reachability during the test.
+  The pure threshold/floor decision logic IS unit-tested (`VoidProtectionTest`, 5 tests); only the
+  event wiring awaits a client.
+
+**Known limitations:** floor protection is BEDROCK-via-`BlockBreakEvent` only (out-of-band edits
+like WorldEdit `//set` bypass it — void rescue covers any resulting hole regardless). A future
+creative-managed world whose spawn is at/below its own `minHeight` could recurse on rescue —
+impossible for the shipped FLAT world (spawn Y=-60, runtime-confirmed); guard only if a
+geobrot/skyblock creative world with an unusual spawn lands later.
+**Config changes:** `config.yml` `creative-world` gains `void-protection: true` and
+`protect-floor: true` (both default on). `plugin.yml`: version only. No Compose/manifest change.
+**Migration:** none — no data/permission/config-key renames. Configs lacking the two new keys get
+the protected default automatically (safe). **Rollback:** to revert, pin the updater entry to
+`"pin": "v1.3.0"` and commit/push `plugins.json`; production reverts on its next recreation.
+Without a pin the updater re-installs latest (`v1.3.1`). **Follow-up owner:** Carmelo Santana.
+**Skipped matrix (7b):** not run — out-of-band; this patch changed no updater manifest entry and
+no Paper/Geyser/Floodgate/ViaVersion baseline. A clean gate-12 here does NOT imply a roster-wide
+matrix run.
+
+- [x] Handoff recorded in this plugin checklist (four states, play-test obligation, rollback,
+      limitations, migration/config notes, follow-up owner).
+- [ ] Handbook `CURRENT_STATE.md` release row set to `v1.3.1` in the working tree only — **NOT
+      committed**: the toolkit worktree carries another session's uncommitted rows (Flashlight,
+      TNT Library, Tuesday Twister), a WIP `bin/xpfarm-test-stack`, and 2 unpushed commits. Left
+      for human reconciliation, per the recorded handbook-concurrency gotcha.
 
 ---
 
