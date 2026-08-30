@@ -63,6 +63,7 @@ public class WorldCRUDPlugin extends JavaPlugin {
         playerEventListener = new PlayerEventListener(this, playerDataManager, creativeWorldService, worldInventoryService);
         getServer().getPluginManager().registerEvents(playerEventListener, this);
         getServer().getPluginManager().registerEvents(new CreativeWorldListener(creativeWorldService), this);
+        getServer().getPluginManager().registerEvents(new CreativeAdvancementListener(creativeWorldService), this);
         getServer().getPluginManager().registerEvents((Listener) chestRenderer, this);
         MenuItemService menuItemService = new MenuItemService(this);
         getServer().getPluginManager().registerEvents(new MenuItemListener(this, menuService, menuItemService), this);
