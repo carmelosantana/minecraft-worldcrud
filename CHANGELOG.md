@@ -2,6 +2,18 @@
 
 All notable changes to WorldCRUD are documented here.
 
+## 1.3.2 - 2026-08-30
+
+### Changed
+
+- Advancements can no longer be farmed in a creative-managed world. When a player completes an
+  advancement while inside a world WorldCRUD manages as creative (currently the shared creative
+  world), it is immediately revoked back to incomplete — **except recipe advancements** (keys under
+  `recipes/`), which are kept so the recipe book keeps working. Survival and other non-creative
+  worlds are untouched, and already-earned advancements are never stripped (prevent-new only).
+  Enforced in the new `CreativeAdvancementListener`, keyed on `CreativeWorldService` so it will also
+  cover future creative-managed worlds.
+
 ## 1.3.1 - 2026-08-30
 
 ### Fixed
