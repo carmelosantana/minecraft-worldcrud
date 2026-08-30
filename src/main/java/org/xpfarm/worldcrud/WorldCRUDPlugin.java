@@ -2,12 +2,16 @@ package org.xpfarm.worldcrud;
 
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
+import org.bukkit.event.Listener;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.xpfarm.worldcrud.menuitem.MenuItemListener;
+import org.xpfarm.worldcrud.menuitem.MenuItemService;
+import org.xpfarm.worldcrud.render.BedrockBridge;
+import org.xpfarm.worldcrud.render.BedrockRendererFactory;
+import org.xpfarm.worldcrud.render.ChestMenuRenderer;
+import org.xpfarm.worldcrud.render.MenuRenderer;
 
 import java.util.logging.Logger;
 
@@ -21,6 +25,7 @@ public class WorldCRUDPlugin extends JavaPlugin {
     private PlayerEventListener playerEventListener;
     private CreativeWorldService creativeWorldService;
     private WorldInventoryService worldInventoryService;
+    private MenuService menuService;
     private boolean debugMode = false;
     
     @Override
@@ -46,10 +51,21 @@ public class WorldCRUDPlugin extends JavaPlugin {
 
         playerDataManager = new PlayerDataManager(this);
 
+        // Native world-jump menu (M4): Bedrock-first Cumulus form with a Java chest fallback. The
+        // bridge picks NoopBridge when Floodgate is absent, so everyone gets the chest menu then.
+        BedrockBridge bridge = BedrockBridge.create(this);
+        menuService = new MenuService(this, worldManager, creativeWorldService, bridge);
+        ChestMenuRenderer chestRenderer = new ChestMenuRenderer(this, menuService);
+        MenuRenderer bedrockRenderer = BedrockRendererFactory.create(this, menuService, bridge);
+        menuService.setRenderers(chestRenderer, bedrockRenderer);
+
         // Register event listeners
         playerEventListener = new PlayerEventListener(this, playerDataManager, creativeWorldService, worldInventoryService);
         getServer().getPluginManager().registerEvents(playerEventListener, this);
         getServer().getPluginManager().registerEvents(new CreativeWorldListener(creativeWorldService), this);
+        getServer().getPluginManager().registerEvents((Listener) chestRenderer, this);
+        MenuItemService menuItemService = new MenuItemService(this);
+        getServer().getPluginManager().registerEvents(new MenuItemListener(this, menuService, menuItemService), this);
 
         // Register command
         WorldCRUDCommand commandExecutor = new WorldCRUDCommand(this);
@@ -121,6 +137,10 @@ public class WorldCRUDPlugin extends JavaPlugin {
 
     public WorldInventoryService getWorldInventoryService() {
         return worldInventoryService;
+    }
+
+    public MenuService getMenuService() {
+        return menuService;
     }
     
     public boolean isDebugMode() {

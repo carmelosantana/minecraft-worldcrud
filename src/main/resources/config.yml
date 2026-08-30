@@ -16,6 +16,34 @@ creative-world:
   # The icon shown for the creative world in the native menu (a Bukkit Material name).
   icon: GRASS_BLOCK
 
+# Native World-Jump Menu (M4)
+# A Bedrock-first menu (Cumulus form for Bedrock players, Java chest for everyone else) that lets
+# players jump world to world without commands. Content is auto-populated from the world registry:
+# every managed world except _nether/_the_end dimension children, filtered by the per-world
+# permission worldcrud.menu.world.<world> (default true). Players get the menu-opener item on join;
+# `/worldcrud menu` opens it too (so pizza can dispatch it).
+menu:
+  # Turn the whole menu feature on or off.
+  enabled: true
+  # Menu title (supports & colour codes).
+  title: "Choose a World"
+  # The menu-opener item given on join. Locked to a slot, non-droppable, clicks cancelled.
+  item:
+    enabled: true
+    material: COMPASS
+    name: "&bWorld Menu"
+    slot: 8            # hotbar slot 0-8
+  # Optional per-world overrides. Any world not listed here is visible, icon-by-type, and sorts
+  # alphabetically after any world given an explicit order.
+  worlds:
+    # creative:
+    #   visible: true
+    #   icon: GRASS_BLOCK
+    #   order: 0
+    # world:
+    #   icon: GRASS_BLOCK
+    #   order: 1
+
 # Sticky Logout Configuration
 # When enabled, a player who quits is returned on next join to their exact last
 # location — the world *and* coordinates where they logged out. Player data is

@@ -6,17 +6,33 @@ description: A powerful world management utility plugin for Minecraft servers
 author: Carmelo Santana
 website: https://xpfarm.org
 
+# Floodgate is a soft dependency so the native menu renders as a Bedrock Cumulus form when it is
+# present and the plugin still enables when it is not (everyone gets the Java chest menu then). It is
+# a compile-time provided dependency, never shaded; the two classes importing org.geysermc.*
+# (FloodgateBridge, BedrockFormRenderer) are only ever constructed behind a runtime
+# isPluginEnabled()/bridge.isAvailable() guard (BedrockBridge.create, BedrockRendererFactory.create).
+softdepend: [floodgate]
+
 permissions:
   worldcrud.admin:
-    description: Full access to all WorldCRUD commands
+    description: Full access to all WorldCRUD administrative commands
     default: op
   worldcrud.teleport:
-    description: Allows teleporting to registered worlds
+    description: Allows teleporting to registered worlds via the command
     default: op
+  worldcrud.menu:
+    description: Open the world-jump menu and receive the menu-opener item on join
+    default: true
+  # Per-world menu visibility is controlled by the dynamic node worldcrud.menu.world.<world>, which
+  # WorldCRUD registers at runtime with default: true — every world shows in the menu unless an admin
+  # negates that node for a player or group. It cannot be enumerated here because world names are not
+  # known until runtime.
 
 commands:
   worldcrud:
     description: WorldCRUD main command
     usage: /worldcrud <subcommand>
     aliases: [wcrud, wc]
-    permission: worldcrud.admin
+    # No command-level permission: mutating subcommands gate themselves on worldcrud.admin /
+    # worldcrud.teleport internally, and the player-facing `menu` subcommand gates on worldcrud.menu,
+    # so pizza can dispatch `worldcrud menu` with only the low-privilege node elevated.

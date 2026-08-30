@@ -104,5 +104,25 @@ final class PluginDescriptorTest {
         assertNotNull(permissions, "permissions section is required");
         assertTrue(permissions.containsKey("worldcrud.admin"), "worldcrud.admin must be declared");
         assertTrue(permissions.containsKey("worldcrud.teleport"), "worldcrud.teleport must be declared");
+        assertTrue(permissions.containsKey("worldcrud.menu"), "worldcrud.menu must be declared");
+    }
+
+    @Test
+    void worldcrudMenuDefaultsToTrueSoPlayersCanOpenTheMenu() throws IOException {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> permissions = (Map<String, Object>) parse(PLUGIN_YML).get("permissions");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> menu = (Map<String, Object>) permissions.get("worldcrud.menu");
+        assertNotNull(menu, "worldcrud.menu permission block is required");
+        assertEquals(true, menu.get("default"),
+                "worldcrud.menu must default to true so every player gets the menu item and can open it");
+    }
+
+    @Test
+    void softDependsOnFloodgateForBedrockForms() throws IOException {
+        Object softdepend = parse(PLUGIN_YML).get("softdepend");
+        assertNotNull(softdepend, "softdepend is required so Floodgate loads before WorldCRUD when present");
+        assertTrue(softdepend.toString().contains("floodgate"),
+                "floodgate must be a soft dependency for Bedrock form rendering");
     }
 }

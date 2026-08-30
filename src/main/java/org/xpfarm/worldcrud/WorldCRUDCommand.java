@@ -106,6 +106,8 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 return handleStickyCommand(sender, args);
             case "playerdata":
                 return handlePlayerDataCommand(sender, args);
+            case "menu":
+                return handleMenuCommand(sender, args);
             default:
                 plugin.sendMessage(sender, "Unknown subcommand: " + subCommand, NamedTextColor.RED);
                 showHelp(sender);
@@ -1006,6 +1008,28 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         return String.format("%s (%.1f, %.1f, %.1f)", loc.getWorld(), loc.getX(), loc.getY(), loc.getZ());
     }
 
+    /**
+     * Open the native world-jump menu for the sender. Guarded by {@code worldcrud.menu} (default
+     * true, so any player can open it and pizza can dispatch it). Console cannot open a menu.
+     */
+    private boolean handleMenuCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            plugin.sendMessage(sender, "Only a player can open the world menu.", NamedTextColor.RED);
+            return true;
+        }
+        if (!sender.hasPermission(MenuService.USE_PERMISSION)) {
+            sendNoPermissionMessage(sender, MenuService.USE_PERMISSION);
+            return true;
+        }
+        MenuService menuService = plugin.getMenuService();
+        if (menuService == null) {
+            plugin.sendMessage(sender, "The world menu is unavailable.", NamedTextColor.RED);
+            return true;
+        }
+        menuService.open(player);
+        return true;
+    }
+
     private void showHelp(CommandSender sender) {
         sender.sendMessage(Component.text("=== WorldCRUD Commands ===", NamedTextColor.GOLD));
         sender.sendMessage(Component.text("/worldcrud create <name> [type] [size]", NamedTextColor.YELLOW)
@@ -1055,6 +1079,8 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 .append(Component.text(" - Manage sticky logout", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud playerdata <list|clear|player>", NamedTextColor.YELLOW)
                 .append(Component.text(" - Manage player data", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/worldcrud menu", NamedTextColor.YELLOW)
+                .append(Component.text(" - Open the world-jump menu", NamedTextColor.GRAY)));
     }
     
     private void showWorldInfo(CommandSender sender, WorldManager.WorldInfo info) {
@@ -1094,7 +1120,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
             // Main subcommands
             completions.addAll(Arrays.asList(
                     "create", "delete", "rename", "teleport", "tp", "tpall", "difficulty", "set", "setspawn", "reset", "clear", "save", "load",
-                    "info", "list", "help", "version", "reload", "debug", "border", "sticky", "playerdata"
+                    "info", "list", "help", "version", "reload", "debug", "border", "sticky", "playerdata", "menu"
             ));
         } else if (args.length == 2) {
             String subCommand = args[0].toLowerCase();
