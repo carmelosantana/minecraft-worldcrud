@@ -747,12 +747,18 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 break;
             case CORRECTED:
                 plugin.sendMessage(sender, "Reconnected '" + worldName + "': corrected type to "
-                        + result.type() + " and reloaded with its generator.", NamedTextColor.GREEN);
+                        + result.type() + " and reattached its generator on reload. Note: already-"
+                        + "generated chunks keep their old terrain; only new chunks use the generator.",
+                        NamedTextColor.GREEN);
                 break;
             case ALREADY_OK:
                 plugin.sendMessage(sender, "'" + worldName + "' is already registered as "
                         + result.type() + "; nothing to reconnect. Pass a type to force a change.",
                         NamedTextColor.YELLOW);
+                break;
+            case CORE:
+                plugin.sendMessage(sender, "'" + worldName + "' is a core world; its type is never "
+                        + "changed by reconnect.", NamedTextColor.YELLOW);
                 break;
             case MISSING:
                 plugin.sendMessage(sender, "'" + worldName + "' is registered but its folder is gone. "
@@ -774,7 +780,14 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
 
     /** Print the reconcile report, then adopt orphans and correct mismatches; surface missing. */
     private void reconnectAll(CommandSender sender) {
-        ReconnectReport report = worldManager.scanForReconnect();
+        ReconnectReport report;
+        try {
+            report = worldManager.scanForReconnect();
+        } catch (RuntimeException e) {
+            plugin.sendMessage(sender, "Reconnect scan failed: " + e.getMessage()
+                    + " (see the server log).", NamedTextColor.RED);
+            return;
+        }
 
         sender.sendMessage(Component.text("=== Reconnect Report ===", NamedTextColor.GOLD));
         if (report.isEmpty()) {
@@ -1272,11 +1285,17 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                     break;
                 case "reconnect":
                     // Orphaned folders (to adopt) + missing registry worlds (to see/forget).
-                    completions.addAll(reconnectableNames());
+                    // Gated behind admin: the completion runs a disk reconcile, so non-admins must
+                    // not trigger the I/O or be shown world names they cannot act on.
+                    if (sender.hasPermission(ADMIN_PERMISSION)) {
+                        completions.addAll(reconnectableNames());
+                    }
                     break;
                 case "forget":
-                    // Only missing worlds can be forgotten.
-                    completions.addAll(missingWorldNames());
+                    // Only missing worlds can be forgotten; admin-gated for the same reason.
+                    if (sender.hasPermission(ADMIN_PERMISSION)) {
+                        completions.addAll(missingWorldNames());
+                    }
                     break;
                 case "difficulty":
                     completions.addAll(Arrays.asList("peaceful", "easy", "normal", "hard"));

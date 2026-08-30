@@ -80,9 +80,26 @@ class WorldMarkerTest {
     void readToleratesMalformedYaml(@TempDir File worldFolder) throws IOException {
         Files.writeString(new File(worldFolder, WorldMarker.FILE_NAME).toPath(),
                 "type: : : not valid yaml : [");
-        // A malformed marker must not throw; it yields either null or a NORMAL default, never an
-        // exception out of the reconnect scan.
+        // A malformed marker must not throw, and must NOT read as a NORMAL default (which could
+        // downgrade a real skyblock world during reconnect) — it reads as "no usable marker".
         assertDoesNotThrow(() -> WorldMarker.read(worldFolder));
+        assertNull(WorldMarker.read(worldFolder));
+    }
+
+    @Test
+    void readReturnsNullForEmptyOrTypelessMarker(@TempDir File worldFolder) throws IOException {
+        // An empty/truncated marker has no usable type -> treated as absent, not NORMAL.
+        Files.writeString(new File(worldFolder, WorldMarker.FILE_NAME).toPath(), "");
+        assertNull(WorldMarker.read(worldFolder));
+
+        Files.writeString(new File(worldFolder, WorldMarker.FILE_NAME).toPath(), "generator: X\n");
+        assertNull(WorldMarker.read(worldFolder));
+    }
+
+    @Test
+    void readReturnsNullForUnrecognizedType(@TempDir File worldFolder) throws IOException {
+        Files.writeString(new File(worldFolder, WorldMarker.FILE_NAME).toPath(), "type: BOGUS\n");
+        assertNull(WorldMarker.read(worldFolder));
     }
 
     @Test

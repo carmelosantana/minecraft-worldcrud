@@ -85,10 +85,15 @@ public final class WorldMarker {
 
     /**
      * Read the marker from {@code worldFolder}, or {@code null} when the folder is {@code null}, the
-     * marker file is absent, or it cannot be parsed. Never throws — a malformed marker must not
-     * break the reconnect scan; {@link YamlConfiguration#loadConfiguration(File)} already swallows
-     * parse errors and yields an empty document, which {@link #fromMap(Map)} maps to a NORMAL
-     * default.
+     * marker file is absent, or it carries no usable {@code type}. Never throws — a malformed marker
+     * must not break the reconnect scan; {@link YamlConfiguration#loadConfiguration(File)} already
+     * swallows parse errors and yields an empty document.
+     *
+     * <p>A present-but-damaged marker (empty, truncated, or missing {@code type}) returns
+     * {@code null} rather than a NORMAL default. That matters: {@code reconnect} compares a read
+     * marker against the registry, and asserting NORMAL for a corrupt marker would let it
+     * "correct" a real {@code SKYBLOCK_CLASSIC} world down to NORMAL and drop its generator. A
+     * {@code null} instead falls through to the admin-supplied-type path, which is the safe default.
      */
     public static WorldMarker read(File worldFolder) {
         if (worldFolder == null) {
@@ -100,8 +105,14 @@ public final class WorldMarker {
         }
         try {
             YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+            String rawType = yaml.getString("type");
+            // No usable, recognised type -> treat as "no marker" (fall through to the admin arg),
+            // never as a NORMAL default that could downgrade a real skyblock world.
+            if (WorldTypes.parse(rawType).isEmpty()) {
+                return null;
+            }
             Map<String, Object> map = new LinkedHashMap<>();
-            map.put("type", yaml.getString("type"));
+            map.put("type", rawType);
             map.put("generator", yaml.getString("generator"));
             return fromMap(map);
         } catch (RuntimeException e) {

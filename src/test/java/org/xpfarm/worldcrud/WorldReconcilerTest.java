@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -183,6 +184,20 @@ class WorldReconcilerTest {
         Map<String, WorldEntry> registry = Map.of("plain", normalEntry("plain"));
         ReconnectReport report = WorldReconciler.discover(container, "world", registry, Set.of());
         assertTrue(report.mismatched().isEmpty());
+    }
+
+    @Test
+    void corruptMarkerDoesNotDowngradeSkyblockToNormal(@TempDir File container) throws IOException {
+        // A real skyblock world whose marker got truncated must NOT be reported as a NORMAL
+        // mismatch (which reconnect-all would "correct" by dropping its generator).
+        File dir = worldFolder(container, "sky");
+        Files.writeString(new File(dir, WorldMarker.FILE_NAME).toPath(), ""); // empty/corrupt marker
+        Map<String, WorldEntry> registry = Map.of("sky",
+                new WorldEntry("sky", WorldTypes.SKYBLOCK_CLASSIC, World.Environment.NORMAL,
+                        "SKYBLOCK_CLASSIC", -1, null, null, true));
+        ReconnectReport report = WorldReconciler.discover(container, "world", registry, Set.of());
+        assertTrue(report.mismatched().isEmpty(),
+                "a corrupt marker reads as 'no marker', never as a NORMAL downgrade");
     }
 
     // ---------------------------------------------------------------- report helpers

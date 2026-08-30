@@ -749,6 +749,8 @@ public class WorldManager {
         CORRECTED,
         /** Nothing to do — already registered with the right type and loaded. */
         ALREADY_OK,
+        /** A core world; its type is never changed by reconnect. */
+        CORE,
         /** The world is in the registry but its folder is gone; use {@code forget}. */
         MISSING,
         /** No orphan folder and no registry entry by that name. */
@@ -822,21 +824,34 @@ public class WorldManager {
     }
 
     /**
-     * Correct a registered world's type/generator. Rewrites the registry entry and, so the change
-     * actually takes effect (e.g. a skyblock world loaded as NORMAL gets its generator), reloads the
-     * world when it is loaded, or loads it when it is dormant. Non-destructive: unload keeps the
-     * folder (save=true) — no delete or move. Returns whether the world is loaded afterward.
+     * Correct a registered world's type/generator so the change actually takes effect (e.g. a
+     * skyblock world loaded as NORMAL gets its generator): reloads the world when it is loaded, or
+     * loads it when it is dormant, then persists the new type. Non-destructive — unload saves the
+     * world (save=true); no file is deleted or moved.
+     *
+     * <p>Refuses a core world (they are never reconfigured by reconnect). The registry is only
+     * rewritten <b>after</b> a successful (re)load, so a failed reload never leaves the registry
+     * disagreeing with the running world; on an unload-then-failed-reload the world is reloaded with
+     * its original generator so it is not left stranded offline. Returns whether the world is loaded
+     * with the corrected type afterward.
      */
     public boolean correctType(String name, WorldTypes type, String generator) {
         if (name == null || name.isBlank() || !registry.contains(name)) {
             return false;
         }
-        registry.updateType(name, type, generator);
-        worldTypeMap.put(name, type);
-        managedWorlds.add(name);
+        if (registry.isCore(name)) {
+            logger.warning("Reconnect: refusing to change the type of core world '" + name + "'.");
+            return false;
+        }
 
+        WorldEntry entry = registry.get(name);
+        String oldGenerator = entry != null ? entry.getGenerator() : null;
         World loaded = Bukkit.getWorld(name);
-        World.Environment environment = loaded != null ? loaded.getEnvironment() : World.Environment.NORMAL;
+        World.Environment environment = loaded != null
+                ? loaded.getEnvironment()
+                : (entry != null ? entry.getEnvironment() : World.Environment.NORMAL);
+
+        boolean wasUnloaded = false;
         if (loaded != null) {
             // Teleport players out, unload (saving), then reload with the correct generator so the
             // generator is actually attached. No file is deleted or moved.
@@ -847,17 +862,33 @@ public class WorldManager {
                         + " while it is reconnected with its correct type", NamedTextColor.YELLOW);
             }
             if (!Bukkit.unloadWorld(loaded, true)) {
-                logger.severe("Reconnect: could not unload '" + name + "' to reattach its generator.");
+                logger.severe("Reconnect: could not unload '" + name
+                        + "' to reattach its generator; registry left unchanged.");
                 return false;
             }
+            wasUnloaded = true;
         }
+
         World world = reloadWorld(name, environment, generator);
-        if (world != null) {
-            plugin.logDebug("Reconnect corrected '" + name + "' to " + type);
-            return true;
+        if (world == null) {
+            logger.severe("Reconnect: failed to (re)load '" + name
+                    + "' after correcting its type; registry left unchanged.");
+            if (wasUnloaded) {
+                // Restore the world with its ORIGINAL generator so it is not stranded offline.
+                if (reloadWorld(name, environment, oldGenerator) == null) {
+                    logger.severe("Reconnect: could not restore '" + name
+                            + "' to its previous state; manual intervention may be required.");
+                }
+            }
+            return false;
         }
-        logger.severe("Reconnect: failed to (re)load '" + name + "' after correcting its type.");
-        return false;
+
+        // Persist only after a confirmed successful (re)load.
+        registry.updateType(name, type, generator);
+        worldTypeMap.put(name, type);
+        managedWorlds.add(name);
+        plugin.logDebug("Reconnect corrected '" + name + "' to " + type);
+        return true;
     }
 
     /**
@@ -885,6 +916,10 @@ public class WorldManager {
 
         if (!registry.contains(name)) {
             return new ReconnectResult(ReconnectStatus.NOT_FOUND, null);
+        }
+        if (registry.isCore(name)) {
+            // Core worlds are always registered and force-loaded; reconnect never reconfigures them.
+            return new ReconnectResult(ReconnectStatus.CORE, registry.get(name).getType());
         }
         if (report.missing().contains(name)) {
             return new ReconnectResult(ReconnectStatus.MISSING, null);
