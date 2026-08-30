@@ -33,14 +33,15 @@ public final class IslandBiomeProvider extends BiomeProvider {
     @Override
     public @NotNull Biome getBiome(@NotNull WorldInfo worldInfo, int x, int y, int z) {
         IslandShape.ColumnType type = IslandShape.classify(x, z);
-        if (type == IslandShape.ColumnType.WATER) {
-            return Biome.WARM_OCEAN;
-        }
-        return Biome.BEACH;
+        return switch (type) {
+            case WATER -> Biome.WARM_OCEAN;
+            case PRIMARY_LAND, SECONDARY_LAND, BEACH, WALL -> Biome.BEACH;
+            case VOID -> Biome.PLAINS;
+        };
     }
 
     @Override
     public @NotNull List<Biome> getBiomes(@NotNull WorldInfo worldInfo) {
-        return List.of(Biome.BEACH, Biome.WARM_OCEAN);
+        return List.of(Biome.BEACH, Biome.WARM_OCEAN, Biome.PLAINS);
     }
 }

@@ -30,15 +30,24 @@ public final class IslandShape {
         SECONDARY_LAND,
         BEACH,
         WATER,
+        WALL,
         VOID
     }
 
     // --- Height constants (Y levels) ---------------------------------------------------------
 
-    /** The single sand block under every open-water column; below it is void. */
+    /**
+     * The single sand block under every open-water column; below it is void. Also the bottom of
+     * the full-height sand column used by {@link ColumnType#BEACH} and {@link ColumnType#WALL}
+     * (the shore and the lagoon's retaining ring share this floor).
+     */
     public static final int SAND_FLOOR_Y = 96;
 
-    /** Water occupies Y = 97..100 (four blocks deep); this is the top of the water column. */
+    /**
+     * Water occupies Y = 97..100 (four blocks deep); this is also the top of the full-height sand
+     * column used by {@link ColumnType#BEACH} and {@link ColumnType#WALL}, so the beach/wall sand
+     * surface matches the water surface exactly.
+     */
     public static final int WATER_SURFACE_Y = 100;
 
     /** Dirt body of the islets: Y = 98, 99, 100 (grass cap sits at {@link #GRASS_Y}). */
@@ -47,10 +56,6 @@ public final class IslandShape {
 
     /** Grass cap on islets, and top of the beach/water surface sand. */
     public static final int GRASS_Y = 101;
-
-    /** Beach sand spans Y = 98, 99, 100 (top sand at 100 matches the water surface). */
-    public static final int BEACH_LOW_Y = 98;
-    public static final int BEACH_HIGH_Y = 100;
 
     /** One block above the grass cap at the primary islet center — the fixed spawn height. */
     public static final int SPAWN_Y = 102;
@@ -70,11 +75,20 @@ public final class IslandShape {
     /** Lagoon capsule: distance from (x,z) to the segment (0,0)-(16,0). */
     public static final double LAGOON_SEGMENT_X0 = 0.0;
     public static final double LAGOON_SEGMENT_X1 = 16.0;
-    public static final double LAGOON_RADIUS = 8.0;
+
+    /** Open water fills the capsule out to this radius (shrunk from 8.0 to make room for WALL). */
+    public static final double WATER_HALF = 7.0;
 
     /**
-     * Classifies a world column by precedence: land (primary or secondary) &gt; beach &gt;
-     * water (inside the lagoon capsule) &gt; void.
+     * The sand retaining wall rings the capsule from {@link #WATER_HALF} out to this radius,
+     * sealing every open-water face against the void beyond.
+     */
+    public static final double WALL_HALF = 8.0;
+
+    /**
+     * Classifies a world column by precedence: land (primary or secondary) &gt; beach &gt; water
+     * (inside {@link #WATER_HALF} of the lagoon capsule) &gt; wall (the sealing ring out to
+     * {@link #WALL_HALF}) &gt; void.
      */
     public static ColumnType classify(int worldX, int worldZ) {
         double x = worldX;
@@ -94,8 +108,13 @@ public final class IslandShape {
             return ColumnType.BEACH;
         }
 
-        if (segmentDistance(x, z) <= LAGOON_RADIUS) {
+        double capsuleDist = segmentDistance(x, z);
+        if (capsuleDist <= WATER_HALF) {
             return ColumnType.WATER;
+        }
+
+        if (capsuleDist <= WALL_HALF) {
+            return ColumnType.WALL;
         }
 
         return ColumnType.VOID;

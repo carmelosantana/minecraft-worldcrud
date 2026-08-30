@@ -17,6 +17,7 @@ import org.bukkit.block.Chest;
 import org.bukkit.generator.BiomeProvider;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -43,9 +44,12 @@ public final class IslandSkyblockGenerator extends ChunkGenerator {
     private static final int TREE_BASE_X = 2;
     private static final int TREE_BASE_Z = 2;
 
+    /** Trunk bottom: one block above the grass cap, i.e. standing on the grass surface. */
+    private static final int TREE_TRUNK_BASE_Y = IslandShape.GRASS_Y + 1;
+
     /** Starter chest location: primary islet grass, one block above the surface. */
     private static final int CHEST_X = -2;
-    private static final int CHEST_Y = 102;
+    private static final int CHEST_Y = IslandShape.SPAWN_Y;
     private static final int CHEST_Z = 0;
 
     @Override
@@ -67,10 +71,12 @@ public final class IslandSkyblockGenerator extends ChunkGenerator {
                         setIfInRange(chunkData, x, IslandShape.DIRT_HIGH_Y, z, Material.DIRT, minHeight, maxHeight);
                         setIfInRange(chunkData, x, IslandShape.GRASS_Y, z, Material.GRASS_BLOCK, minHeight, maxHeight);
                     }
-                    case BEACH -> {
-                        setIfInRange(chunkData, x, IslandShape.BEACH_LOW_Y, z, Material.SAND, minHeight, maxHeight);
-                        setIfInRange(chunkData, x, IslandShape.BEACH_LOW_Y + 1, z, Material.SAND, minHeight, maxHeight);
-                        setIfInRange(chunkData, x, IslandShape.BEACH_HIGH_Y, z, Material.SAND, minHeight, maxHeight);
+                    case BEACH, WALL -> {
+                        // Full-height sand: the shore (BEACH) and the lagoon's retaining ring
+                        // (WALL) share the same solid sand column, sealing every water face.
+                        for (int y = IslandShape.SAND_FLOOR_Y; y <= IslandShape.WATER_SURFACE_Y; y++) {
+                            setIfInRange(chunkData, x, y, z, Material.SAND, minHeight, maxHeight);
+                        }
                     }
                     case WATER -> {
                         setIfInRange(chunkData, x, IslandShape.SAND_FLOOR_Y, z, Material.SAND, minHeight, maxHeight);
@@ -176,10 +182,14 @@ public final class IslandSkyblockGenerator extends ChunkGenerator {
     private void growTree(World world) {
         int x = TREE_BASE_X;
         int z = TREE_BASE_Z;
+        int trunkBase = TREE_TRUNK_BASE_Y;
+        int wideLeavesY = trunkBase + 2;
+        int midLeavesY = trunkBase + 3;
+        int topLeafY = trunkBase + 4;
 
-        world.getBlockAt(x, 102, z).setType(Material.OAK_LOG);
-        world.getBlockAt(x, 103, z).setType(Material.OAK_LOG);
-        world.getBlockAt(x, 104, z).setType(Material.OAK_LOG);
+        world.getBlockAt(x, trunkBase, z).setType(Material.OAK_LOG);
+        world.getBlockAt(x, trunkBase + 1, z).setType(Material.OAK_LOG);
+        world.getBlockAt(x, wideLeavesY, z).setType(Material.OAK_LOG);
 
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
@@ -189,31 +199,38 @@ public final class IslandSkyblockGenerator extends ChunkGenerator {
                 if (dx == 0 && dz == 0) {
                     continue;
                 }
-                world.getBlockAt(x + dx, 104, z + dz).setType(Material.OAK_LEAVES);
+                world.getBlockAt(x + dx, wideLeavesY, z + dz).setType(Material.OAK_LEAVES);
             }
         }
 
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                world.getBlockAt(x + dx, 105, z + dz).setType(Material.OAK_LEAVES);
+                world.getBlockAt(x + dx, midLeavesY, z + dz).setType(Material.OAK_LEAVES);
             }
         }
 
-        world.getBlockAt(x, 106, z).setType(Material.OAK_LEAVES);
+        world.getBlockAt(x, topLeafY, z).setType(Material.OAK_LEAVES);
     }
 
     private void createStarterChest(World world) {
+        // Fix (gate-7a runtime finding): block.getState() returns a detached snapshot; writing to
+        // its getInventory() and calling update() does NOT persist container contents on this
+        // Paper build (confirmed live: the chest block placed, but read back with zero items,
+        // while a manually setblock-filled chest read back fine -- isolating the bug to this
+        // write path). getBlockInventory() targets the live block-entity inventory instead, so no
+        // update() call is needed or correct here. Verified at runtime, not unit-testable without
+        // a live server.
         Block block = world.getBlockAt(CHEST_X, CHEST_Y, CHEST_Z);
         block.setType(Material.CHEST);
 
         if (block.getState() instanceof Chest chest) {
-            chest.getInventory().clear();
+            Inventory inv = chest.getBlockInventory();
+            inv.clear();
             for (ItemStack item : starterChestContents()) {
                 if (item != null && !item.getType().isAir()) {
-                    chest.getInventory().addItem(item);
+                    inv.addItem(item);
                 }
             }
-            chest.update();
         }
     }
 

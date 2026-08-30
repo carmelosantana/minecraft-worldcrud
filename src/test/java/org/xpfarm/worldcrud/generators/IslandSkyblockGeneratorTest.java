@@ -119,12 +119,51 @@ class IslandSkyblockGeneratorTest {
     }
 
     @Test
-    void populateAndBiomeBehaviorRequireALiveServerAndAreVerifiedAtRuntime() {
-        // populateIsland (world spawn, tree, chest) and IslandBiomeProvider both need a live
-        // Bukkit World/registry that this server-free unit test suite cannot construct.
-        // Verified manually at gate 7a per the task brief; intentionally no assertion here.
-        assertTrue(true);
+    void generatorDisablesVanillaNoiseAndExtraPasses() {
+        IslandSkyblockGenerator g = new IslandSkyblockGenerator();
+        assertFalse(g.shouldGenerateNoise());   // THE regression lock -- true re-leaks vanilla stone
+        assertFalse(g.shouldGenerateSurface());
+        assertFalse(g.shouldGenerateBedrock());
+        assertFalse(g.shouldGenerateCaves());
+        assertFalse(g.shouldGenerateDecorations());
+        assertFalse(g.shouldGenerateStructures());
     }
+
+    @Test
+    void wallColumnIsFullHeightSandOverVoid() {
+        FakeChunkData chunkData = generateChunk(0, 0);
+
+        // (8,8) is in the wall band (capsuleDist == WALL_HALF == 8.0), local == world in chunk (0,0)
+        assertEquals(IslandShape.ColumnType.WALL, IslandShape.classify(8, 8));
+        for (int y = IslandShape.SAND_FLOOR_Y; y <= IslandShape.WATER_SURFACE_Y; y++) {
+            assertEquals(Material.SAND, chunkData.getType(8, y, 8),
+                    "wall column must be solid sand from floor to surface");
+        }
+        assertEquals(Material.AIR, chunkData.getType(8, IslandShape.SAND_FLOOR_Y - 1, 8),
+                "directly under the wall must be void");
+    }
+
+    @Test
+    void noWaterColumnBordersVoid() {
+        // Pure-geometry seal proof: scan every column in a bounding box comfortably larger than
+        // the capsule footprint (WALL_HALF == 8.0 from the (0,0)-(16,0) segment) and assert no
+        // WATER column has a VOID orthogonal neighbor -- the sand wall must ring the whole lagoon.
+        for (int x = -12; x <= 28; x++) {
+            for (int z = -12; z <= 12; z++) {
+                if (IslandShape.classify(x, z) != IslandShape.ColumnType.WATER) {
+                    continue;
+                }
+                assertNotEquals(IslandShape.ColumnType.VOID, IslandShape.classify(x + 1, z));
+                assertNotEquals(IslandShape.ColumnType.VOID, IslandShape.classify(x - 1, z));
+                assertNotEquals(IslandShape.ColumnType.VOID, IslandShape.classify(x, z + 1));
+                assertNotEquals(IslandShape.ColumnType.VOID, IslandShape.classify(x, z - 1));
+            }
+        }
+    }
+
+    // populateIsland (world spawn, tree, chest) and IslandBiomeProvider both need a live Bukkit
+    // World/registry that this server-free unit test suite cannot construct; those behaviors are
+    // verified manually at gate 7a per the task brief.
 
     /**
      * Minimal fake {@link ChunkGenerator.ChunkData} that records placed blocks in memory. Mirrors

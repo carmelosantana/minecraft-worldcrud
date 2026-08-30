@@ -63,4 +63,24 @@ class IslandShapeTest {
         assertEquals(0, IslandShape.PRIMARY_CENTER_X);
         assertEquals(0, IslandShape.PRIMARY_CENTER_Z);
     }
+
+    @Test
+    void pointInWallBandClassifiesWall() {
+        // (8,8): capsuleDist from (8,8) to segment (0,0)-(16,0) is 8.0 -- just outside the water
+        // radius (7.0) on the capsule's flank, inside the wall band (7.0 < d <= 8.0).
+        assertEquals(IslandShape.ColumnType.WALL, IslandShape.classify(8, 8));
+    }
+
+    @Test
+    void pointBeyondWallHalfIsVoid() {
+        // (8,9): capsuleDist is 9.0, beyond WALL_HALF (8.0).
+        assertEquals(IslandShape.ColumnType.VOID, IslandShape.classify(8, 9));
+    }
+
+    @Test
+    void capsuleCenterIsStillWaterAndIsletsAreStillLandAcrossIt() {
+        assertEquals(IslandShape.ColumnType.WATER, IslandShape.classify(8, 0));
+        assertEquals(IslandShape.ColumnType.PRIMARY_LAND, IslandShape.classify(0, 0));
+        assertEquals(IslandShape.ColumnType.SECONDARY_LAND, IslandShape.classify(16, 0));
+    }
 }
