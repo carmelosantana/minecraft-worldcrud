@@ -92,10 +92,17 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
       shared Paper/Geyser/Floodgate/ViaVersion baseline).
 
 ### Gate 8 — CI/CD
-- [ ] Not yet recorded — pending merge to `main` and a green Actions run.
+- [x] `origin/main` fast-forwarded `645bd79..df13c66` (carrying the unpushed `8682b4c` doc
+      reconciliation, as intended). Main-branch Actions run `33325548447` = **completed / success**
+      on `df13c66` — recorded before tagging.
 
 ### Gate 9 — Release `v1.3.1`
-- [ ] Not yet recorded — pending tag/release.
+- [x] Version `1.3.1` matches `pom.xml`, embedded `plugin.yml` (`version: '1.3.1'`), and the tag.
+- [x] Annotated tag `v1.3.1` on `df13c66`; tag Actions run `33325616735` = **completed / success**.
+- [x] Release published: `v1.3.1`, draft=false, prerelease=false. Assets: exactly
+      `worldcrud-1.3.1.jar` (142664 B) + `SHA256SUMS.txt`; no `original-*`.
+- [x] `sha256sum --check SHA256SUMS.txt` → `worldcrud-1.3.1.jar: OK`.
+- Release URL: https://github.com/carmelosantana/minecraft-worldcrud/releases/tag/v1.3.1
 
 ### Gate 10 — Updater
 - [ ] Not yet recorded — expected no manifest edit (WorldCRUD already enrolled, unpinned, follows
