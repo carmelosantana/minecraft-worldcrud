@@ -38,4 +38,29 @@ class WorldInventoryServiceTest {
         assertEquals(Optional.empty(), WorldInventoryService.parseGameMode("   "));
         assertEquals(Optional.empty(), WorldInventoryService.parseGameMode("BUILDER"));
     }
+
+    @Test
+    void reconcileJoinNeverCapturesCreativeInventoryAsSurvival() {
+        // Fresh entry into creative: the live inventory is survival, so capture it and swap.
+        assertEquals(WorldInventoryService.JoinReconcile.ENTER_CREATIVE,
+                WorldInventoryService.reconcileJoin(true, WorldInventoryService.PROFILE_SURVIVAL));
+        // Rejoining creative already marked creative (reload/crash recovery): keep the live creative
+        // inventory, do NOT re-capture — this is the anti-dupe fix.
+        assertEquals(WorldInventoryService.JoinReconcile.KEEP_CREATIVE,
+                WorldInventoryService.reconcileJoin(true, WorldInventoryService.PROFILE_CREATIVE));
+        // Marked creative but spawned outside creative: restore survival without capturing.
+        assertEquals(WorldInventoryService.JoinReconcile.RESTORE_SURVIVAL,
+                WorldInventoryService.reconcileJoin(false, WorldInventoryService.PROFILE_CREATIVE));
+        // Ordinary survival join.
+        assertEquals(WorldInventoryService.JoinReconcile.KEEP_SURVIVAL,
+                WorldInventoryService.reconcileJoin(false, WorldInventoryService.PROFILE_SURVIVAL));
+    }
+
+    @Test
+    void reconcileJoinTreatsUnknownOrNullProfileAsSurvival() {
+        assertEquals(WorldInventoryService.JoinReconcile.ENTER_CREATIVE,
+                WorldInventoryService.reconcileJoin(true, null));
+        assertEquals(WorldInventoryService.JoinReconcile.KEEP_SURVIVAL,
+                WorldInventoryService.reconcileJoin(false, "nonsense"));
+    }
 }

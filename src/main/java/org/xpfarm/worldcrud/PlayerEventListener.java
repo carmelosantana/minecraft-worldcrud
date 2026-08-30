@@ -47,13 +47,18 @@ public class PlayerEventListener implements Listener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
 
-        // Creative swap runs regardless of sticky-logout: a player who spawns into the creative
-        // world (their live inventory is the survival one Minecraft just loaded) is switched in.
+        // Creative swap runs regardless of sticky-logout. The persisted active profile — not the
+        // world alone — decides what the live inventory represents, so a reload/crash that lands a
+        // player back in creative with creative items live never captures those as survival.
         try {
-            if (creativeWorldService.isCreativeWorld(player.getWorld().getName())) {
-                enterCreative(player);
-            } else {
-                inventoryService.setCurrentProfile(player.getUniqueId(), WorldInventoryService.PROFILE_SURVIVAL);
+            UUID id = player.getUniqueId();
+            boolean inCreative = creativeWorldService.isCreativeWorld(player.getWorld().getName());
+            switch (WorldInventoryService.reconcileJoin(inCreative, inventoryService.currentProfile(id))) {
+                case ENTER_CREATIVE -> enterCreative(player);
+                case KEEP_CREATIVE -> player.setGameMode(creativeWorldService.creativeGameMode());
+                case RESTORE_SURVIVAL -> restoreSurvival(player);
+                case KEEP_SURVIVAL ->
+                        inventoryService.setCurrentProfile(id, WorldInventoryService.PROFILE_SURVIVAL);
             }
         } catch (Exception e) {
             plugin.getLogger().warning("Error applying creative state for " + player.getName()
@@ -105,12 +110,13 @@ public class PlayerEventListener implements Listener {
                 inventoryService.capture(player, WorldInventoryService.PROFILE_CREATIVE);
                 inventoryService.apply(player, WorldInventoryService.PROFILE_SURVIVAL);
                 player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
+                // The live inventory is now survival, and Minecraft is about to persist it — record
+                // that write-through so the next join does not treat this as a fresh creative entry.
+                inventoryService.setCurrentProfile(id, WorldInventoryService.PROFILE_SURVIVAL);
             }
         } catch (Exception e) {
             plugin.getLogger().warning("Error restoring survival state for " + player.getName()
                     + " on quit: " + e.getMessage());
-        } finally {
-            inventoryService.forget(id);
         }
     }
 
@@ -203,5 +209,19 @@ public class PlayerEventListener implements Listener {
                 WorldInventoryService.PROFILE_CREATIVE, WorldInventoryService.PROFILE_SURVIVAL);
         player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
         plugin.logDebug("Left creative world: " + player.getName());
+    }
+
+    /**
+     * Reconcile a player who is marked as being in creative but spawned outside the creative world
+     * (a crash/edge). Their live inventory is untrusted creative content, so restore the stored
+     * survival profile and prior gamemode <em>without</em> capturing — never overwrite the good
+     * survival profile with creative items. Then persist the survival marker.
+     */
+    private void restoreSurvival(Player player) {
+        UUID id = player.getUniqueId();
+        inventoryService.apply(player, WorldInventoryService.PROFILE_SURVIVAL);
+        player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
+        inventoryService.setCurrentProfile(id, WorldInventoryService.PROFILE_SURVIVAL);
+        plugin.logDebug("Reconciled stale creative state to survival: " + player.getName());
     }
 }

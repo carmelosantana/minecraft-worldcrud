@@ -20,10 +20,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 /**
@@ -53,13 +51,11 @@ public final class WorldInventoryService {
 
     private static final String PLAYERS_KEY = "players";
     private static final String PRIOR_GAMEMODE_KEY = "prior-gamemode";
+    private static final String ACTIVE_PROFILE_KEY = "active-profile";
 
     private final WorldCRUDPlugin plugin;
     private final File file;
     private YamlConfiguration yaml;
-
-    /** The profile whose items are currently live in each online player. */
-    private final Map<UUID, String> currentProfile = new ConcurrentHashMap<>();
 
     public WorldInventoryService(WorldCRUDPlugin plugin) {
         this.plugin = plugin;
@@ -89,17 +85,54 @@ public final class WorldInventoryService {
 
     // ------------------------------------------------------------------ live-profile tracking
 
-    /** The profile whose items are currently live in {@code player}; defaults to survival. */
+    /**
+     * The profile whose items are currently live in {@code player}; defaults to survival. Persisted
+     * write-through (not in-memory) so it survives a {@code /reload} and a crash — the quit and join
+     * handlers rely on it to decide whether the live inventory is creative content that must not be
+     * saved as survival, and an in-memory-only flag would be lost exactly when it matters.
+     */
     public String currentProfile(UUID player) {
-        return currentProfile.getOrDefault(player, PROFILE_SURVIVAL);
+        return yaml.getString(base(player) + "." + ACTIVE_PROFILE_KEY, PROFILE_SURVIVAL);
     }
 
+    /** Persist which profile is currently live in {@code player} (write-through). */
     public void setCurrentProfile(UUID player, String profile) {
-        currentProfile.put(player, profile);
+        yaml.set(base(player) + "." + ACTIVE_PROFILE_KEY, profile);
+        save();
     }
 
-    public void forget(UUID player) {
-        currentProfile.remove(player);
+    /**
+     * Decide what a join handler must do to reconcile a player's live inventory with the world they
+     * spawned into, given the persisted active profile. Pure and server-free so it is unit-tested —
+     * the anti-dupe correctness lives here. The live inventory is trusted to match {@code
+     * activeProfile}; the world says where they are:
+     * <ul>
+     *   <li>in creative + already creative → keep (crash/reload recovery: do NOT re-capture, which
+     *       would clobber the stored survival profile with creative items);</li>
+     *   <li>in creative + survival → a fresh entry: capture survival, swap to creative;</li>
+     *   <li>not in creative + creative → restore survival without capturing (their live inventory is
+     *       creative content that must never persist as survival);</li>
+     *   <li>not in creative + survival → nothing to do.</li>
+     * </ul>
+     */
+    public static JoinReconcile reconcileJoin(boolean inCreativeWorld, String activeProfile) {
+        boolean activeCreative = PROFILE_CREATIVE.equals(activeProfile);
+        if (inCreativeWorld) {
+            return activeCreative ? JoinReconcile.KEEP_CREATIVE : JoinReconcile.ENTER_CREATIVE;
+        }
+        return activeCreative ? JoinReconcile.RESTORE_SURVIVAL : JoinReconcile.KEEP_SURVIVAL;
+    }
+
+    /** The action a join handler must take, per {@link #reconcileJoin}. */
+    public enum JoinReconcile {
+        /** Fresh entry into creative: capture survival, apply creative, force CREATIVE. */
+        ENTER_CREATIVE,
+        /** Already creative (recovery): keep the live creative inventory, just ensure CREATIVE. */
+        KEEP_CREATIVE,
+        /** Marked creative but not in the creative world: restore survival without capturing. */
+        RESTORE_SURVIVAL,
+        /** Ordinary survival join: nothing to swap. */
+        KEEP_SURVIVAL
     }
 
     // ------------------------------------------------------------------ swap

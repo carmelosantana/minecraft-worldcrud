@@ -106,7 +106,12 @@ public final class MenuService implements WorldSelectionSink {
         Map<String, WorldTypes> worlds = new LinkedHashMap<>();
         for (Map.Entry<String, WorldEntry> e : worldManager.getRegistry().all().entrySet()) {
             worlds.put(e.getKey(), e.getValue().getType());
-            registerWorldPermission(e.getKey());
+            // Only register the node for worlds that can actually appear in the menu; the excluded
+            // nether/end children never reach the permission check, so registering them would just
+            // pollute the global permission set.
+            if (!isDimensionChild(e.getKey())) {
+                registerWorldPermission(e.getKey());
+            }
         }
         List<WorldMenuEntry> entries = buildEntries(
                 worlds,

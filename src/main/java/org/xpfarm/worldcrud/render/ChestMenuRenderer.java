@@ -26,6 +26,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -147,6 +148,22 @@ public final class ChestMenuRenderer implements MenuRenderer, Listener {
         if (slot >= 0 && slot < slice.size()) {
             player.closeInventory();
             sink.select(player, slice.get(slot));
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        OpenMenu state = openMenus.get(player.getUniqueId());
+        if (state == null || !state.inventory().equals(event.getView().getTopInventory())) {
+            return;
+        }
+        // Defense-in-depth: clicks are already cancelled (so the cursor can never pick up a button),
+        // but cancel drags too in case a future change ever lets an item onto the cursor.
+        if (event.getRawSlots().stream().anyMatch(slot -> slot < state.inventory().getSize())) {
+            event.setCancelled(true);
         }
     }
 
