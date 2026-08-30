@@ -30,6 +30,9 @@ public final class WorldGenerators {
     /** Generator id persisted for superflat creative/flat worlds. */
     public static final String FLAT = "FLAT";
 
+    /** Generator id persisted for aquatic-lagoon twin-islet skyblock worlds. */
+    public static final String SKYBLOCK_ISLAND = "SKYBLOCK_ISLAND";
+
     private WorldGenerators() {
     }
 
@@ -44,6 +47,7 @@ public final class WorldGenerators {
         return switch (type) {
             case SKYBLOCK_CLASSIC -> SKYBLOCK_CLASSIC;
             case FLAT -> FLAT;
+            case SKYBLOCK_ISLAND -> SKYBLOCK_ISLAND;
             case NORMAL -> null;
         };
     }
@@ -64,6 +68,10 @@ public final class WorldGenerators {
             }
             case FLAT -> {
                 creator.generator(new FlatChunkGenerator());
+                creator.generateStructures(false);
+            }
+            case SKYBLOCK_ISLAND -> {
+                creator.generator(new IslandSkyblockGenerator());
                 creator.generateStructures(false);
             }
             default -> {

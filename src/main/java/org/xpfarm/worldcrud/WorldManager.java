@@ -4,6 +4,7 @@ import org.bukkit.*;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.xpfarm.worldcrud.generators.ClassicSkyblockGenerator;
+import org.xpfarm.worldcrud.generators.IslandSkyblockGenerator;
 import org.xpfarm.worldcrud.generators.WorldGenerators;
 import net.kyori.adventure.text.format.NamedTextColor;
 
@@ -139,7 +140,7 @@ public class WorldManager {
             World world = creator.createWorld();
             if (world != null) {
                 // For skyblock worlds, we need to populate the spawn chunk with chests and other features
-                if (worldType == WorldTypes.SKYBLOCK_CLASSIC) {
+                if (worldType == WorldTypes.SKYBLOCK_CLASSIC || worldType == WorldTypes.SKYBLOCK_ISLAND) {
                     // Schedule population for next tick to ensure chunk is fully generated
                     Bukkit.getScheduler().runTask(plugin, () -> {
                         populateSkyblockWorld(world, worldType);
@@ -1007,6 +1008,9 @@ public class WorldManager {
         switch (worldType) {
             case SKYBLOCK_CLASSIC:
                 new ClassicSkyblockGenerator().populateIsland(world, random, 0, 0);
+                break;
+            case SKYBLOCK_ISLAND:
+                new IslandSkyblockGenerator().populateIsland(world, random, 0, 0);
                 break;
             default:
                 // Do nothing for other world types

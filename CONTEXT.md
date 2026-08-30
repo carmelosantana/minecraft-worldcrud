@@ -78,8 +78,10 @@ entry whose folder is gone) from the registry. Reconnect never auto-purges missi
 folder might return — so removal is always a deliberate `forget`.
 
 ## World type
-A value of the `WorldTypes` enum. The canonical supported set is **`NORMAL`, `SKYBLOCK_CLASSIC`, and
-`FLAT`** — `FLAT` is a real superflat generator added by M4 for the creative world (ticket #07); the
-old silently-defaulting `ISLAND`/`VOID` were removed and are not supported. The enum is the single
-source of truth for valid types; the old `config.yml allowed-types` key is removed. An unknown type on
-`create` is rejected with an error (no silent fallback); a *missing* type arg defaults to `NORMAL`.
+A value of the `WorldTypes` enum. The canonical supported set is **`NORMAL`, `SKYBLOCK_CLASSIC`, `FLAT`,
+and `SKYBLOCK_ISLAND`** — `FLAT` is a real superflat generator added by M4 for the creative world
+(ticket #07); `SKYBLOCK_ISLAND` (Chip 0) is a survival aquatic twin-islet skyblock generator sharing one
+lagoon between two land islets; the old silently-defaulting `ISLAND`/`VOID` were removed and are not
+supported. The enum is the single source of truth for valid types; the old `config.yml allowed-types`
+key is removed. An unknown type on `create` is rejected with an error (no silent fallback); a *missing*
+type arg defaults to `NORMAL`.

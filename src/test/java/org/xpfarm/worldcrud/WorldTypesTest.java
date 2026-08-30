@@ -13,6 +13,7 @@ class WorldTypesTest {
         assertEquals(Optional.of(WorldTypes.NORMAL), WorldTypes.parse("NORMAL"));
         assertEquals(Optional.of(WorldTypes.SKYBLOCK_CLASSIC), WorldTypes.parse("SKYBLOCK_CLASSIC"));
         assertEquals(Optional.of(WorldTypes.FLAT), WorldTypes.parse("FLAT"));
+        assertEquals(Optional.of(WorldTypes.SKYBLOCK_ISLAND), WorldTypes.parse("SKYBLOCK_ISLAND"));
     }
 
     @Test
@@ -20,6 +21,7 @@ class WorldTypesTest {
         assertEquals(Optional.of(WorldTypes.NORMAL), WorldTypes.parse("normal"));
         assertEquals(Optional.of(WorldTypes.SKYBLOCK_CLASSIC), WorldTypes.parse("skyblock_classic"));
         assertEquals(Optional.of(WorldTypes.FLAT), WorldTypes.parse("flat"));
+        assertEquals(Optional.of(WorldTypes.SKYBLOCK_ISLAND), WorldTypes.parse("skyblock_island"));
     }
 
     @Test
@@ -40,10 +42,11 @@ class WorldTypesTest {
     void testGetValidTypes() {
         String[] validTypes = WorldTypes.getValidTypes();
         assertNotNull(validTypes);
-        assertEquals(3, validTypes.length);
+        assertEquals(4, validTypes.length);
         assertTrue(containsValue(validTypes, "NORMAL"));
         assertTrue(containsValue(validTypes, "SKYBLOCK_CLASSIC"));
         assertTrue(containsValue(validTypes, "FLAT"));
+        assertTrue(containsValue(validTypes, "SKYBLOCK_ISLAND"));
     }
 
     private boolean containsValue(String[] array, String value) {
