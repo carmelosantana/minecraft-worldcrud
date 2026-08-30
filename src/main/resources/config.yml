@@ -1,5 +1,21 @@
 debug-mode: false
 
+# Creative World (M4)
+# A single shared, superflat (FLAT) creative world. On first enable it is auto-created and
+# registered so it persists and auto-loads like any managed world. Entering it forces CREATIVE and
+# swaps in a separate creative inventory; leaving restores the player's prior gamemode and survival
+# inventory (so creative-spawned items never leak into survival). It is calm by default: peaceful,
+# no PvP, no explosions or fire spread, always day and clear. It also opts out of sticky-logout (a
+# player who logs out here returns to the main world), written automatically under
+# sticky-logout.worlds below the first time the world is created.
+creative-world:
+  # Turn the whole creative-world feature on or off.
+  enabled: true
+  # The world name (also its on-disk folder). Changing this after first enable creates a new world.
+  name: creative
+  # The icon shown for the creative world in the native menu (a Bukkit Material name).
+  icon: GRASS_BLOCK
+
 # Sticky Logout Configuration
 # When enabled, a player who quits is returned on next join to their exact last
 # location — the world *and* coordinates where they logged out. Player data is

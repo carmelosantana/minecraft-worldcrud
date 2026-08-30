@@ -19,6 +19,8 @@ public class WorldCRUDPlugin extends JavaPlugin {
     private WorldManager worldManager;
     private PlayerDataManager playerDataManager;
     private PlayerEventListener playerEventListener;
+    private CreativeWorldService creativeWorldService;
+    private WorldInventoryService worldInventoryService;
     private boolean debugMode = false;
     
     @Override
@@ -34,17 +36,26 @@ public class WorldCRUDPlugin extends JavaPlugin {
         // Initialize components
         worldManager = new WorldManager(this);
         initializeWorldRegistry();
+
+        // Creative world (M4): ensure the shared superflat world exists, is registered, opts out of
+        // sticky-logout, and carries the calm-builder environment — after the registry startup so a
+        // previously-created creative world is already loaded.
+        creativeWorldService = new CreativeWorldService(this, worldManager);
+        creativeWorldService.ensureWorld();
+        worldInventoryService = new WorldInventoryService(this);
+
         playerDataManager = new PlayerDataManager(this);
-        
-        // Register event listener
-        playerEventListener = new PlayerEventListener(this, playerDataManager);
+
+        // Register event listeners
+        playerEventListener = new PlayerEventListener(this, playerDataManager, creativeWorldService, worldInventoryService);
         getServer().getPluginManager().registerEvents(playerEventListener, this);
-        
+        getServer().getPluginManager().registerEvents(new CreativeWorldListener(creativeWorldService), this);
+
         // Register command
         WorldCRUDCommand commandExecutor = new WorldCRUDCommand(this);
         getCommand("worldcrud").setExecutor(commandExecutor);
         getCommand("worldcrud").setTabCompleter(commandExecutor);
-        
+
         logger.info("WorldCRUD plugin enabled successfully!");
         logDebug("Debug mode is enabled");
     }
@@ -102,6 +113,14 @@ public class WorldCRUDPlugin extends JavaPlugin {
     
     public PlayerDataManager getPlayerDataManager() {
         return playerDataManager;
+    }
+
+    public CreativeWorldService getCreativeWorldService() {
+        return creativeWorldService;
+    }
+
+    public WorldInventoryService getWorldInventoryService() {
+        return worldInventoryService;
     }
     
     public boolean isDebugMode() {

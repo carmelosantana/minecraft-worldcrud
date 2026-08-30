@@ -1,5 +1,7 @@
 package org.xpfarm.worldcrud;
 
+import org.bukkit.GameMode;
+import org.bukkit.World;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -9,17 +11,33 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
 
+import java.util.UUID;
+
 /**
- * Handles player events for sticky logout functionality
+ * Handles player events for sticky-logout <em>and</em> the creative world's gamemode + inventory
+ * swap.
+ *
+ * <p>On the world-change path (the same {@link PlayerChangedWorldEvent} sticky-logout already
+ * touched), entering the creative world forces CREATIVE and swaps to a separate creative inventory;
+ * leaving restores the player's prior gamemode and their survival inventory. Join and quit are
+ * handled too: a player who spawns into creative is switched in, and a player who quits while in
+ * creative has their survival inventory and prior gamemode restored into the live player object
+ * before Minecraft persists it — so creative-spawned items can never leak into survival.
  */
 public class PlayerEventListener implements Listener {
-    
+
     private final WorldCRUDPlugin plugin;
     private final PlayerDataManager playerDataManager;
-    
-    public PlayerEventListener(WorldCRUDPlugin plugin, PlayerDataManager playerDataManager) {
+    private final CreativeWorldService creativeWorldService;
+    private final WorldInventoryService inventoryService;
+
+    public PlayerEventListener(WorldCRUDPlugin plugin, PlayerDataManager playerDataManager,
+                              CreativeWorldService creativeWorldService,
+                              WorldInventoryService inventoryService) {
         this.plugin = plugin;
         this.playerDataManager = playerDataManager;
+        this.creativeWorldService = creativeWorldService;
+        this.inventoryService = inventoryService;
     }
     
     /**
@@ -28,7 +46,20 @@ public class PlayerEventListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        
+
+        // Creative swap runs regardless of sticky-logout: a player who spawns into the creative
+        // world (their live inventory is the survival one Minecraft just loaded) is switched in.
+        try {
+            if (creativeWorldService.isCreativeWorld(player.getWorld().getName())) {
+                enterCreative(player);
+            } else {
+                inventoryService.setCurrentProfile(player.getUniqueId(), WorldInventoryService.PROFILE_SURVIVAL);
+            }
+        } catch (Exception e) {
+            plugin.getLogger().warning("Error applying creative state for " + player.getName()
+                    + " on join: " + e.getMessage());
+        }
+
         if (!playerDataManager.isStickyLogoutEnabled()) {
             plugin.logDebug("Sticky logout disabled, skipping teleport for " + player.getName());
             return;
@@ -61,14 +92,37 @@ public class PlayerEventListener implements Listener {
     /**
      * Handle player quit events to record their last world
      */
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        
+        UUID id = player.getUniqueId();
+
+        // If they quit while in creative, restore the survival inventory and prior gamemode into the
+        // live player so Minecraft persists survival — creative items are stored, never saved as
+        // theirs. Runs before the sticky-logout MONITOR block so the recorded location is unaffected.
+        try {
+            if (WorldInventoryService.PROFILE_CREATIVE.equals(inventoryService.currentProfile(id))) {
+                inventoryService.capture(player, WorldInventoryService.PROFILE_CREATIVE);
+                inventoryService.apply(player, WorldInventoryService.PROFILE_SURVIVAL);
+                player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
+            }
+        } catch (Exception e) {
+            plugin.getLogger().warning("Error restoring survival state for " + player.getName()
+                    + " on quit: " + e.getMessage());
+        } finally {
+            inventoryService.forget(id);
+        }
+    }
+
+    /** Record the player's last location on quit for sticky-logout (unless the world opts out). */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerQuitSticky(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+
         if (!playerDataManager.isStickyLogoutEnabled()) {
             return;
         }
-        
+
         try {
             // Record the exact location they're leaving as their last location.
             String currentWorldName = player.getWorld().getName();
@@ -90,11 +144,27 @@ public class PlayerEventListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
         Player player = event.getPlayer();
-        
+
+        // Creative gamemode + inventory swap runs regardless of sticky-logout.
+        try {
+            World from = event.getFrom();
+            World to = player.getWorld();
+            boolean wasCreative = from != null && creativeWorldService.isCreativeWorld(from.getName());
+            boolean nowCreative = to != null && creativeWorldService.isCreativeWorld(to.getName());
+            if (nowCreative && !wasCreative) {
+                enterCreative(player);
+            } else if (wasCreative && !nowCreative) {
+                leaveCreative(player);
+            }
+        } catch (Exception e) {
+            plugin.getLogger().warning("Error applying creative swap for " + player.getName()
+                    + " on world change: " + e.getMessage());
+        }
+
         if (!playerDataManager.isStickyLogoutEnabled()) {
             return;
         }
-        
+
         try {
             // Record the exact location in the new world as their current location.
             String newWorldName = player.getWorld().getName();
@@ -108,5 +178,30 @@ public class PlayerEventListener implements Listener {
         } catch (Exception e) {
             plugin.getLogger().warning("Error updating last location for " + player.getName() + ": " + e.getMessage());
         }
+    }
+
+    /**
+     * Switch a player into the creative world: remember their current gamemode, swap their live
+     * (survival) inventory out for the creative one, and force CREATIVE.
+     */
+    private void enterCreative(Player player) {
+        UUID id = player.getUniqueId();
+        inventoryService.setPriorGameMode(id, player.getGameMode());
+        inventoryService.swapProfiles(player,
+                WorldInventoryService.PROFILE_SURVIVAL, WorldInventoryService.PROFILE_CREATIVE);
+        player.setGameMode(creativeWorldService.creativeGameMode());
+        plugin.logDebug("Entered creative world: " + player.getName());
+    }
+
+    /**
+     * Switch a player out of the creative world: store the creative inventory, restore the survival
+     * one, and restore the gamemode they had before entering (defaulting to SURVIVAL).
+     */
+    private void leaveCreative(Player player) {
+        UUID id = player.getUniqueId();
+        inventoryService.swapProfiles(player,
+                WorldInventoryService.PROFILE_CREATIVE, WorldInventoryService.PROFILE_SURVIVAL);
+        player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
+        plugin.logDebug("Left creative world: " + player.getName());
     }
 }
