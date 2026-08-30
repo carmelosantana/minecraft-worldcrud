@@ -22,6 +22,109 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
 
 ---
 
+## 1.4.0 — player-owned skyblock Chip 0: `SKYBLOCK_ISLAND` generator (2026-08-30)
+
+- Target version: `1.4.0 (minor)` — new feature: a fourth world type `SKYBLOCK_ISLAND` and its
+  generator, on top of the shipped `1.3.2`. Canonical type set is now
+  `NORMAL` / `SKYBLOCK_CLASSIC` / `FLAT` / `SKYBLOCK_ISLAND`.
+- Scope: **generator-only** (Chip 0 of the player-owned-skyblock plan). New survival aquatic-lagoon
+  skyblock — **twin islets** sharing one sealed lagoon, reached by water travel. `SKYBLOCK_CLASSIC`
+  and `ClassicSkyblockGenerator` are **left completely intact**. Ownership, the `/island` command,
+  and invites are later chips (A/B) and are **not** in this change. New classes (all under
+  `generators/`): `IslandShape` (pure classifier + Y/footprint constants), `IslandSkyblockGenerator`
+  (extends `ChunkGenerator` directly), `IslandBiomeProvider`. Wired via `WorldTypes`,
+  `WorldGenerators.idFor/attach`, `WorldManager` create-scheduling + `populateSkyblockWorld`,
+  `MenuService` icon (`TURTLE_EGG`). Testable via the existing admin path:
+  `/worldcrud create <name> SKYBLOCK_ISLAND`.
+- Build-time balance decisions recorded (config-free, per codebase convention): primary islet
+  center (0,0) r=4, secondary center (16,0) r=3 (~9 water blocks apart); lagoon = a "capsule" around
+  the segment (0,0)-(16,0); open water radius 7, retaining **WALL** ring 7<d≤8; lagoon depth 4
+  (water Y97-100, single **sand** floor Y96, void Y95↓); islets dirt Y98-100 + grass Y101; beaches
+  and walls full-height sand Y96-100 (seal + turtle habitat); world spawn (0,102,0) on the primary
+  islet; starter chest (7 stacks): lava bucket, 2 ice, 3 oak saplings, 5 bone meal, 5 bread,
+  1 turtle egg, 2 wheat seeds; biomes WARM_OCEAN over water / BEACH over land+beach+wall / PLAINS
+  over void (drives fish, drowned, turtle spawns).
+- Autonomy: `autonomous` (carried from the header above).
+- Branch: `claude/quirky-chandrasekhar-66ffa5` (off local `main` @ `v1.3.2`). Executed with
+  `superpowers:subagent-driven-development` (2 tasks + a runtime-triggered fix wave, each with an
+  independent spec+quality review; broad whole-branch review on Opus). Commits `720b453..8e613e5`.
+
+### Gate 4 — Compatibility
+- [x] Compiled Java 25 against Paper `26.1.2` build 74; embedded `plugin.yml` `api-version: '26.1'`
+      (verified in shaded JAR). No new dependencies; `softdepend: [floodgate]` unchanged. The
+      generator uses only stable Bukkit API (`ChunkGenerator`, `BiomeProvider`, `ChunkData`).
+- [x] Geyser/Floodgate/ViaVersion safety: generator-only change with **no player-facing input
+      surface** — no chat, forms, inventory UI, or protocol assumptions. World generation is
+      identity- and protocol-agnostic, identical for Java, Floodgate-linked, and ViaVersion-bridged
+      Bedrock clients. `MenuService` gains only one icon entry (`TURTLE_EGG`) for the new type.
+- [x] Root-cause guard for the prior "vanilla noise leaked stone under the generator" bug:
+      `IslandSkyblockGenerator extends ChunkGenerator` directly (NOT the base `SkyblockGenerator`
+      which returns `shouldGenerateNoise()==true`) and returns `shouldGenerateNoise()==false`,
+      placing every block explicitly — mirroring `FlatChunkGenerator`. A unit test now locks all six
+      `shouldGenerate*` flags false so the regression cannot silently return.
+
+### Gate 5 — External services
+- [x] N/A — no network/endpoint/integration code. The generator is pure block placement + a pure
+      biome provider; no outbound calls.
+
+### Gate 6 — Tests and build
+- [x] `mvn --batch-mode --no-transfer-progress clean verify` → **BUILD SUCCESS**,
+      `Tests run: 158, Failures: 0, Errors: 0, Skipped: 0` (was 153; +5 net from the new
+      `IslandShapeTest` and `IslandSkyblockGeneratorTest`). The hard-constraint tests assert over the
+      generator's block output via a hand-rolled fake `ChunkData`: **every open-water column = exactly
+      one SAND at Y96, WATER 97-100, AIR (void) at Y95**; islets are dirt-over-void; **no
+      STONE/COBBLESTONE/DEEPSLATE/BEDROCK anywhere**; twin islets separated by water; a
+      neighbor-scan proves **no water column borders void** (lagoon sealed). `WorldTypesTest` updated
+      (parse + count 4).
+- [x] Shaded JAR inspected: `target/worldcrud-1.4.0.jar`; embedded `plugin.yml` shows
+      `version: '1.4.0'`, `main: org.xpfarm.worldcrud.WorldCRUDPlugin`, `api-version: '26.1'`,
+      `softdepend: [floodgate]`. All `Island*`/`WorldGenerators` classes present, `ClassicSkyblock`
+      intact; no `original-*` shipped; no server API (Paper/Bukkit) or secret-bearing file bundled;
+      descriptor parses as valid YAML.
+
+### Gate 7a — single-plugin runtime verification
+- [x] Disposable Legendary stack (`scripts/test-stack.sh up` → `rcon` → `down`), JAR
+      `worldcrud-1.4.0.jar` (fixed build). Paper `Done (15.6s)`; Java port served a real Minecraft
+      handshake (Paper 26.1.2, protocol 775). `rcon "plugins"` → all four **green**: `floodgate`,
+      `Geyser-Spigot`, `ViaVersion`, `WorldCRUD` — cross-play stack started together. Zero WorldCRUD
+      SEVERE/stacktrace stack-wide; no leaked secrets.
+- [x] `worldcrud create islandtest SKYBLOCK_ISLAND` → success; `worldcrud info islandtest` → **Type:
+      SKYBLOCK_ISLAND, Spawn: 0.0, 102.0, 0.0** (spawn set on the primary islet as designed).
+- [x] **HARD CONSTRAINT verified on the REAL generated world** (forceloaded chunks, `execute if
+      block`): open water (8,0) → water@100, **sand@96**, **air@95** (void below the single sand →
+      breaking it drains the lagoon into the void); primary islet (0,0) → grass@101, dirt@98-100,
+      **air@97** (dirt over void); secondary islet (16,0) → grass@101, air@97 (**twin islets**
+      present with open water between). Negative probes: `stone` at (0,96,0)/(8,95,0)/(0,99,0) all
+      **Test failed** → **no stone anywhere** to dig down to.
+- [x] **Lagoon sealed** (the fix for perimeter waterfalls into the void): WALL ring at capsule-dist
+      7<d≤8 places sand Y96-100 — (8,8)→sand@100 & sand@96, (8,9)→void; both flanks and both end
+      caps ((24,0) wall / (25,0) void, water at (23,0)/(-7,0)) confirmed. Full-height beaches: (5,0)
+      → sand@96 and sand@100. Review independently proved the seal watertight (distance function is
+      1-Lipschitz; WALL band provably ≥1 block thick on every orthogonal ray).
+- [x] **Starter chest filled** (fix: write to the live block entity via `getBlockInventory()` — the
+      snapshot `getInventory()+update()` pattern was empty at runtime): `data get block -2 102 0
+      Items` and per-item `execute if data` confirm all 7 present — lava_bucket, ice, oak_sapling,
+      bone_meal, bread, turtle_egg, wheat_seeds.
+- [x] Biomes drive aquatic spawns: `if biome` → water column = **warm_ocean**, beach sand (5,0) =
+      **beach** (turtle nesting). Stack torn down, slot lease released (`stack down, slot released`).
+- [ ] 7b full-roster integration matrix — **out-of-band, not required for release** (`minecraft-plugin-matrix`,
+      triggered by a manifest/version bump). Not run for this change.
+
+**Behaviors this gate could NOT reach (carried to gate 12 play-test):**
+- **No client join performed** (headless, by design). The generated *shape* IS inspectable and was
+  verified via RCON/`execute if block` above, but what a **Java or Bedrock client renders** — how the
+  lagoon, beaches, and biome tints actually look in-world, and whether the aquatic mobs (turtles,
+  fish, drowned) actually *spawn* over time — was not observed. Needs a real client on
+  `play.xpfarm.org`.
+- **Known cosmetic limitation:** biomes are stored at 4×4×4 cell resolution, so the small islet
+  interior can sample an adjacent ocean biome (the islet center probed `warm_ocean` rather than
+  `beach`). Harmless — the islet top is grass (turtles don't nest there); the turtle-nesting **sand
+  beaches read `beach` correctly** and water reads `warm_ocean`, so aquatic spawning intent holds.
+- **Event/item firing** (e.g. whether a placed turtle egg hatches) awaits the RCON test-harness
+  plugin; `rcon` proves the world/blocks, not downstream event behavior.
+
+---
+
 ## 1.3.1 — creative-world void/fall-death fix (2026-08-30)
 
 - Target version: `1.3.1 (patch)` — bugfix on top of the shipped `1.3.0` (creative world +
