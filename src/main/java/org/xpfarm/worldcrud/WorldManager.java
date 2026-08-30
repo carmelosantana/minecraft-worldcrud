@@ -165,6 +165,11 @@ public class WorldManager {
                 managedWorlds.add(worldName);
                 worldTypeMap.put(worldName, worldType);
 
+                // M2: drop a type/generator marker inside the world folder so a later `reconnect`
+                // can auto-detect this world's real type if it is ever orphaned (registry lost or
+                // the folder copied elsewhere). Best-effort — a marker write must never fail create.
+                new WorldMarker(worldType, generatorId).write(world.getWorldFolder(), logger);
+
                 // Persist the real identity in the registry so it survives restarts and drives
                 // `info`, auto-load and reload (bug: create never recorded to the registry).
                 registry.register(new WorldEntry(
@@ -732,6 +737,202 @@ public class WorldManager {
             worlds.add(world.getName());
         }
         return worlds;
+    }
+
+    // ------------------------------------------------------------------ reconnect (M2, #05)
+
+    /** Outcome of a single-world {@code /worldcrud reconnect <name> [type]}. */
+    public enum ReconnectStatus {
+        /** An orphaned folder was adopted into the registry and loaded. */
+        ADOPTED,
+        /** A registered world's type/generator was corrected (and reloaded). */
+        CORRECTED,
+        /** Nothing to do — already registered with the right type and loaded. */
+        ALREADY_OK,
+        /** The world is in the registry but its folder is gone; use {@code forget}. */
+        MISSING,
+        /** No orphan folder and no registry entry by that name. */
+        NOT_FOUND,
+        /** The action was attempted but the world load/reload failed (see logs). */
+        FAILED
+    }
+
+    /** Result of a single-world reconnect: the {@link ReconnectStatus} and the resolved type. */
+    public record ReconnectResult(ReconnectStatus status, WorldTypes type) {
+    }
+
+    /** Outcome of {@code /worldcrud forget <name>}. */
+    public enum ForgetStatus {
+        /** The missing entry was removed from the registry. */
+        FORGOTTEN,
+        /** Not in the registry. */
+        NOT_REGISTERED,
+        /** A core world; never forgotten. */
+        CORE,
+        /** The world is not missing (its folder exists / it is loaded); use {@code delete} instead. */
+        PRESENT
+    }
+
+    /**
+     * Reconcile the registry against disk and return the {@link ReconnectReport} (orphaned /
+     * missing / type-mismatched). Reuses M1's layout-aware resolver via {@link WorldReconciler}.
+     * Read-only — does not mutate anything.
+     */
+    public ReconnectReport scanForReconnect() {
+        return WorldReconciler.discover(
+                Bukkit.getWorldContainer(), primaryWorldName(), registry.all(), loadedWorldNames());
+    }
+
+    private Set<String> loadedWorldNames() {
+        Set<String> names = new HashSet<>();
+        for (World world : Bukkit.getWorlds()) {
+            names.add(world.getName());
+        }
+        return names;
+    }
+
+    /** The generator id for a world type: {@code SKYBLOCK_CLASSIC} for skyblock, else {@code null}. */
+    static String generatorFor(WorldTypes type) {
+        return type == WorldTypes.SKYBLOCK_CLASSIC ? SKYBLOCK_GENERATOR : null;
+    }
+
+    /**
+     * Adopt an orphaned world folder: register it under the given type/generator and load it with
+     * the correct generator attached. Non-destructive — loads and registers only. Returns whether
+     * the world is now loaded.
+     */
+    public boolean adoptOrphan(String name, WorldTypes type, String generator) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        registry.register(new WorldEntry(
+                name, type, World.Environment.NORMAL, generator, -1, null, null, true));
+        worldTypeMap.put(name, type);
+        managedWorlds.add(name);
+        if (Bukkit.getWorld(name) != null) {
+            return true; // already loaded
+        }
+        World world = reloadWorld(name, World.Environment.NORMAL, generator);
+        if (world != null) {
+            plugin.logDebug("Reconnect adopted orphan '" + name + "' as " + type);
+            return true;
+        }
+        logger.severe("Reconnect: adopted '" + name + "' into the registry but failed to load it.");
+        return false;
+    }
+
+    /**
+     * Correct a registered world's type/generator. Rewrites the registry entry and, so the change
+     * actually takes effect (e.g. a skyblock world loaded as NORMAL gets its generator), reloads the
+     * world when it is loaded, or loads it when it is dormant. Non-destructive: unload keeps the
+     * folder (save=true) — no delete or move. Returns whether the world is loaded afterward.
+     */
+    public boolean correctType(String name, WorldTypes type, String generator) {
+        if (name == null || name.isBlank() || !registry.contains(name)) {
+            return false;
+        }
+        registry.updateType(name, type, generator);
+        worldTypeMap.put(name, type);
+        managedWorlds.add(name);
+
+        World loaded = Bukkit.getWorld(name);
+        World.Environment environment = loaded != null ? loaded.getEnvironment() : World.Environment.NORMAL;
+        if (loaded != null) {
+            // Teleport players out, unload (saving), then reload with the correct generator so the
+            // generator is actually attached. No file is deleted or moved.
+            Location spawnLocation = Bukkit.getWorlds().get(0).getSpawnLocation();
+            for (Player player : loaded.getPlayers()) {
+                player.teleport(spawnLocation);
+                plugin.sendMessage(player, "You were moved out of " + name
+                        + " while it is reconnected with its correct type", NamedTextColor.YELLOW);
+            }
+            if (!Bukkit.unloadWorld(loaded, true)) {
+                logger.severe("Reconnect: could not unload '" + name + "' to reattach its generator.");
+                return false;
+            }
+        }
+        World world = reloadWorld(name, environment, generator);
+        if (world != null) {
+            plugin.logDebug("Reconnect corrected '" + name + "' to " + type);
+            return true;
+        }
+        logger.severe("Reconnect: failed to (re)load '" + name + "' after correcting its type.");
+        return false;
+    }
+
+    /**
+     * Single-world reconnect for {@code /worldcrud reconnect <name> [type]}. Resolves the world's
+     * category from a fresh scan and adopts (orphan) or corrects (registered) it. An explicit
+     * {@code type} overrides marker/registry detection; a {@code null} type falls back to the
+     * marker (orphan/mismatch) and, absent one, leaves a registered world unchanged.
+     */
+    public ReconnectResult reconnectWorld(String name, WorldTypes explicitType) {
+        if (name == null || name.isBlank()) {
+            return new ReconnectResult(ReconnectStatus.NOT_FOUND, null);
+        }
+        ReconnectReport report = scanForReconnect();
+
+        for (ReconnectReport.Orphan orphan : report.orphaned()) {
+            if (orphan.name().equals(name)) {
+                WorldTypes type = explicitType != null ? explicitType : orphan.detectedType();
+                String generator = explicitType != null
+                        ? generatorFor(type)
+                        : orphan.detectedGenerator();
+                boolean ok = adoptOrphan(name, type, generator);
+                return new ReconnectResult(ok ? ReconnectStatus.ADOPTED : ReconnectStatus.FAILED, type);
+            }
+        }
+
+        if (!registry.contains(name)) {
+            return new ReconnectResult(ReconnectStatus.NOT_FOUND, null);
+        }
+        if (report.missing().contains(name)) {
+            return new ReconnectResult(ReconnectStatus.MISSING, null);
+        }
+
+        WorldEntry entry = registry.get(name);
+        WorldTypes type;
+        String generator;
+        if (explicitType != null) {
+            type = explicitType;
+            generator = generatorFor(type);
+        } else {
+            ReconnectReport.Mismatch mismatch = report.mismatched().stream()
+                    .filter(m -> m.name().equals(name)).findFirst().orElse(null);
+            if (mismatch == null) {
+                return new ReconnectResult(ReconnectStatus.ALREADY_OK, entry.getType());
+            }
+            type = mismatch.detectedType();
+            generator = mismatch.detectedGenerator();
+        }
+
+        if (type == entry.getType() && java.util.Objects.equals(generator, entry.getGenerator())) {
+            return new ReconnectResult(ReconnectStatus.ALREADY_OK, type);
+        }
+        boolean ok = correctType(name, type, generator);
+        return new ReconnectResult(ok ? ReconnectStatus.CORRECTED : ReconnectStatus.FAILED, type);
+    }
+
+    /**
+     * Remove a <b>missing</b> world from the registry ({@code /worldcrud forget <name>}). Refuses a
+     * core world, a world that is not registered, and a world whose folder still exists (that is a
+     * {@code delete}, not a {@code forget}). Never touches files.
+     */
+    public ForgetStatus forgetWorld(String name) {
+        if (name == null || name.isBlank() || !registry.contains(name)) {
+            return ForgetStatus.NOT_REGISTERED;
+        }
+        if (registry.isCore(name)) {
+            return ForgetStatus.CORE;
+        }
+        if (Bukkit.getWorld(name) != null || worldFolderExistsOnDisk(name)) {
+            return ForgetStatus.PRESENT;
+        }
+        registry.remove(name);
+        worldTypeMap.remove(name);
+        managedWorlds.remove(name);
+        plugin.logDebug("Forgot missing world '" + name + "'");
+        return ForgetStatus.FORGOTTEN;
     }
     
     public WorldInfo getWorldInfo(String worldName) {

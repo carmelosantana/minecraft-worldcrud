@@ -75,4 +75,12 @@ class WorldManagerTest {
         // not a deliberately-set custom border.
         assertFalse(WorldManager.isCustomBorder(59_999_967.0));
     }
+
+    @Test
+    void generatorForMapsSkyblockToItsGeneratorAndNormalToNone() {
+        // Reconnect resolves a type to the generator id it must reattach on (re)load; skyblock
+        // carries the custom generator, NORMAL carries none.
+        assertEquals("SKYBLOCK_CLASSIC", WorldManager.generatorFor(WorldTypes.SKYBLOCK_CLASSIC));
+        assertNull(WorldManager.generatorFor(WorldTypes.NORMAL));
+    }
 }
