@@ -52,6 +52,13 @@ WorldCRUD does **not** implement its own permission storage. It relies on Bukkit
 plugin (LuckPerms). The former in-plugin `setpermission`/`removepermission`/`listpermissions` commands
 were removed.
 
+## Creative world
+A single shared **superflat (FLAT)** world for building (milestone M4), auto-created and registered
+like any managed world. Entering forces CREATIVE gamemode and swaps the player into a **separate
+creative inventory**; leaving restores their prior gamemode and survival inventory (so creative-spawned
+items never reach survival). Calm environment: no hostile mobs, no PvP, no explosions/fire, always day.
+Opts out of **sticky-logout** (players return to the main world on login, not into creative).
+
 ## Reconnect
 The manual operation (milestone M2) that reconciles the registry against disk: adopts **orphaned**
 worlds, corrects an adopted world's type/generator (so e.g. a skyblock world reloads with its
@@ -71,8 +78,8 @@ entry whose folder is gone) from the registry. Reconnect never auto-purges missi
 folder might return — so removal is always a deliberate `forget`.
 
 ## World type
-A value of the `WorldTypes` enum. The canonical supported set is **`NORMAL` and `SKYBLOCK_CLASSIC`**
-(overhaul ticket #02). `FLAT`/`ISLAND`/`VOID` were removed and are not supported. The enum is the
-single source of truth for valid types; the old `config.yml allowed-types` key is removed. An unknown
-type on `create` is rejected with an error (no silent fallback); a *missing* type arg defaults to
-`NORMAL`. A creative-world type may be added later by ticket #07 if needed.
+A value of the `WorldTypes` enum. The canonical supported set is **`NORMAL`, `SKYBLOCK_CLASSIC`, and
+`FLAT`** — `FLAT` is a real superflat generator added by M4 for the creative world (ticket #07); the
+old silently-defaulting `ISLAND`/`VOID` were removed and are not supported. The enum is the single
+source of truth for valid types; the old `config.yml allowed-types` key is removed. An unknown type on
+`create` is rejected with an error (no silent fallback); a *missing* type arg defaults to `NORMAL`.

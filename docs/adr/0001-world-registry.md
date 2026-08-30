@@ -1,7 +1,7 @@
 # 0001 — Persistent world registry managing all worlds
 
 Status: Accepted (2026-08-29)
-Context effort: planning notes under `.scratch/worldcrud-overhaul/` (not tracked in this repo),
+Context effort: [.scratch/worldcrud-overhaul/map.md](../../.scratch/worldcrud-overhaul/map.md),
 ticket `01-world-registry-startup-autoload` under `.scratch/worldcrud-overhaul/issues/`
 
 ## Context
