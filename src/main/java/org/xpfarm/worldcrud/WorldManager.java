@@ -4,6 +4,7 @@ import org.bukkit.*;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.xpfarm.worldcrud.generators.ClassicSkyblockGenerator;
+import org.xpfarm.worldcrud.generators.WorldGenerators;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 import java.io.File;
@@ -20,9 +21,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class WorldManager {
-
-    /** Generator id persisted for classic-skyblock worlds; matches {@link WorldRegistry}. */
-    private static final String SKYBLOCK_GENERATOR = "SKYBLOCK_CLASSIC";
 
     /**
      * A synchronous world op (unload/precheck) that runs longer than this on the main thread
@@ -126,21 +124,16 @@ public class WorldManager {
 
         try {
             WorldCreator creator = new WorldCreator(worldName);
-            String generatorId = null;
             World.Environment environment = World.Environment.NORMAL;
+            creator.environment(environment);
 
-            // Set world type based on enum
-            switch (worldType) {
-                case NORMAL:
-                    creator.environment(World.Environment.NORMAL);
-                    break;
-                case SKYBLOCK_CLASSIC:
-                    creator.environment(World.Environment.NORMAL);
-                    creator.generator(new ClassicSkyblockGenerator());
-                    creator.generateStructures(false);
-                    generatorId = SKYBLOCK_GENERATOR;
-                    plugin.logDebug("Creating Classic Skyblock world with custom generator");
-                    break;
+            // Attach the custom generator (if any) that matches the requested type. NORMAL yields a
+            // null id (plain terrain); SKYBLOCK_CLASSIC and FLAT attach their generators and disable
+            // structures. The id is persisted so auto-load can reattach the same generator.
+            String generatorId = WorldGenerators.idFor(worldType);
+            WorldGenerators.attach(creator, generatorId);
+            if (generatorId != null) {
+                plugin.logDebug("Creating world " + worldName + " with custom generator " + generatorId);
             }
 
             World world = creator.createWorld();
@@ -426,10 +419,7 @@ public class WorldManager {
         try {
             WorldCreator creator = new WorldCreator(name);
             creator.environment(environment != null ? environment : World.Environment.NORMAL);
-            if (SKYBLOCK_GENERATOR.equals(generatorId)) {
-                creator.generator(new ClassicSkyblockGenerator());
-                creator.generateStructures(false);
-            }
+            WorldGenerators.attach(creator, generatorId);
             return creator.createWorld();
         } catch (RuntimeException e) {
             logger.log(Level.SEVERE, "Failed to (re)load world '" + name + "'", e);
@@ -793,9 +783,14 @@ public class WorldManager {
         return names;
     }
 
-    /** The generator id for a world type: {@code SKYBLOCK_CLASSIC} for skyblock, else {@code null}. */
+    /**
+     * The generator id to persist/reattach for a world type. Delegates to the shared
+     * {@link WorldGenerators} registry (introduced with the FLAT generator) so reconnect/adopt use
+     * the same source of truth as create and auto-load — SKYBLOCK_CLASSIC and FLAT both map to their
+     * generator ids, NORMAL to {@code null} (plain terrain), and the paths can never drift.
+     */
     static String generatorFor(WorldTypes type) {
-        return type == WorldTypes.SKYBLOCK_CLASSIC ? SKYBLOCK_GENERATOR : null;
+        return WorldGenerators.idFor(type);
     }
 
     /**

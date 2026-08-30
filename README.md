@@ -5,9 +5,25 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 ## Features
 
 ### 🌍 World Generation
-- Supports the `NORMAL` and `SKYBLOCK_CLASSIC` world types
+- Supports the `NORMAL`, `SKYBLOCK_CLASSIC`, and `FLAT` (superflat) world types
 - World border support for creating intentionally small worlds
 - Easy world creation with simple commands
+
+### 🎨 Creative World
+- A single shared, superflat creative world, auto-created and registered on first enable
+- Entering forces CREATIVE and swaps to a separate creative inventory; leaving restores the prior
+  gamemode and survival inventory, so creative-spawned items never leak into survival
+- Calm builder defaults: peaceful (no hostile mobs), no PvP, no explosions or fire spread, always
+  day and clear weather
+- Opts out of sticky-logout (a player who logs out in creative returns to the main world)
+
+### 🧭 Native World-Jump Menu
+- Jump world to world without commands — a Bedrock-first menu (Cumulus form for Bedrock/Geyser
+  players, a Java chest for everyone else)
+- Auto-populated from the world registry (excludes `_nether`/`_the_end` dimension children),
+  filtered per-world by permission and a config visibility flag, each with a per-world icon
+- Players get a menu-opener item (a compass by default) on join; `/worldcrud menu` opens it too
+- Floodgate/Cumulus are soft dependencies; without Floodgate everyone simply gets the chest menu
 
 ### 💾 Persistent World Registry
 - All worlds are tracked in a persistent `worlds.yml` registry in the plugin data folder
@@ -49,8 +65,10 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 
 ### 🔐 Permissions
 - Relies on Bukkit permission nodes; management is deferred to a permissions plugin (LuckPerms)
-- `worldcrud.admin` → Full access to all commands
-- `worldcrud.teleport` → Allows teleporting to registered worlds
+- `worldcrud.admin` → Full access to all administrative commands
+- `worldcrud.teleport` → Allows teleporting to registered worlds via the command
+- `worldcrud.menu` → Open the world-jump menu and receive the menu item (default: true)
+- `worldcrud.menu.world.<world>` → Per-world menu visibility, registered at runtime (default: true)
 
 ### 🧪 Debug & Admin Tools
 - `/worldcrud debug on|off` - Toggle debug logging
@@ -79,6 +97,7 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 | `/worldcrud border <name> <size>` | Set world border for existing world | `worldcrud.admin` |
 | `/worldcrud sticky <enable\|disable\|status\|world>` | Manage sticky-logout behavior | `worldcrud.admin` |
 | `/worldcrud playerdata <list\|player>` | Inspect stored player data | `worldcrud.admin` |
+| `/worldcrud menu` | Open the native world-jump menu | `worldcrud.menu` |
 | `/worldcrud info [name]` | Get info on world (including border) | All |
 | `/worldcrud list` | List all worlds | All |
 | `/worldcrud help` | Show command help | All |
@@ -92,6 +111,7 @@ Permission checks use the Bukkit permission nodes `worldcrud.admin` and `worldcr
 
 - **NORMAL** - Standard overworld generation with all biomes
 - **SKYBLOCK_CLASSIC** - A void world with a small L-shaped starter island: a dirt/grass platform with an oak tree and a starter chest
+- **FLAT** - A genuine superflat world: every chunk is one bedrock layer, two dirt layers, and a grass cap. Used by the shared creative world.
 
 Create a classic skyblock world with:
 
@@ -196,8 +216,14 @@ docker-compose up -d
 
 WorldCRUD relies on Bukkit permission nodes and defers permission management to a dedicated permissions plugin such as [LuckPerms](https://luckperms.net/). It does not store or manage permissions itself; the former in-plugin `setpermission` / `removepermission` / `listpermissions` commands have been removed. Grant the following nodes with your permissions plugin:
 
-- `worldcrud.admin` - Full access to all commands (default: op)
-- `worldcrud.teleport` - Allows teleporting to worlds (default: op)
+- `worldcrud.admin` - Full access to all administrative commands (default: op)
+- `worldcrud.teleport` - Allows teleporting to worlds via the command (default: op)
+- `worldcrud.menu` - Open the world-jump menu and receive the menu item (default: true)
+- `worldcrud.menu.world.<world>` - Per-world menu visibility, registered at runtime (default: true)
+
+The `worldcrud` command has no command-level permission: mutating subcommands gate themselves on
+`worldcrud.admin`/`worldcrud.teleport`, the player-facing `menu` subcommand gates on `worldcrud.menu`,
+and the read-only `help`/`version`/`list`/`info` subcommands are open to all players.
 
 ## Sticky logout
 

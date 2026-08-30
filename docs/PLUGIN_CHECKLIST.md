@@ -6,7 +6,7 @@ Leave an unchecked box with a short explanation when a gate is not complete; do 
 - Slug: `worldcrud`
 - Repository: `worldcrud` (local; remote not verified during this change)
 - Owner: `Carmelo Santana`
-- Target version: `1.2.0` (minor — Milestone 1: world persistence & deep-dive cleanup)
+- Target version: `1.3.0` (minor — Milestone 4: creative world + native world-jump menu; builds on M1's `1.2.0`)
 - Paper version: `26.1.2 build 74`
 - Java version: `25`
 - Updater destination: `worldcrud.jar` (not verified against the manifest during this change)
@@ -129,6 +129,119 @@ Disposable Legendary stack via `scripts/test-stack.sh up` (shared rig; image
       branch is isolated. The only new persisted state is `worldcrud-marker.yml` files inside worlds
       WorldCRUD creates (inert to other tools) and `worlds.yml` entries; removing the plugin leaves
       worlds on disk (Paper still owns them).
+
+---
+
+## Milestone 4 (`1.3.0`) — dev-cycle evidence (2026-08-29)
+
+Built to the decided overhaul spec (`.scratch/worldcrud-overhaul/` issues #07 creative world, #08
+native menu) via the `/sdd opus` flow (opus implementer + opus whole-branch reviewer), TDD with
+small commits. Branch `claude/worldcrud-m4-creative-menu` off M1's branch
+`claude/practical-hugle-3756f1` (M4 is independent of M2; both build on M1). **Not pushed, not
+tagged, not released** (out of scope this run).
+
+**Whole-branch opus review:** confirmed the Geyser/Floodgate isolation (only `FloodgateBridge` +
+`BedrockFormRenderer` import `org.geysermc.*`, both guarded; both deps `provided`/unshaded), the FLAT
+generator, command gating after removing the command-level permission, and `buildEntries` purity. It
+surfaced one **BLOCKER** — the anti-dupe guarantee relied on an in-memory profile flag, so a
+`/reload`-then-logout or a crash-rejoin could leak creative items into survival — which was **fixed**
+by persisting the active-profile marker write-through in `inventories.yml` and making join
+reconciliation marker-aware via the pure, unit-tested `WorldInventoryService.reconcileJoin` (never
+captures creative content as survival). Two lesser findings (skip per-world permission registration
+for dim children; cancel `InventoryDragEvent` as defense-in-depth) were also applied.
+
+**What M4 delivered:** (A) a shared superflat creative world — a real `FLAT` generator/type restored
+to `WorldTypes` (canonical set now NORMAL, SKYBLOCK_CLASSIC, FLAT), a `WorldGenerators` seam that
+reattaches skyblock/flat generators from the M1 registry, `CreativeWorldService` (auto-create +
+register on first enable, calm-builder env: peaceful/no-PvP/no-fire/frozen-day/clear, sticky-logout
+opt-out), a `WorldInventoryService` per-profile inventory + prior-gamemode store (`inventories.yml`,
+write-through) so creative items never leak into survival, `PlayerEventListener` extended to force
+CREATIVE + swap inventory on entering / restore on leaving (world-change, join, quit), and a
+`CreativeWorldListener` cancelling explosions. (B) a build-fresh Bedrock-first native menu — own lean
+renderer (`render/` MenuRenderer + WorldSelectionSink seams, paged `ChestMenuRenderer`, Cumulus
+`BedrockFormRenderer`, and the Floodgate-isolation trio BedrockBridge/FloodgateBridge/NoopBridge +
+BedrockRendererFactory + MenuText), `MenuService` (content from the registry, dims excluded,
+per-world permission + visibility + icon, direct in-process teleport), `menu/` model + `MenuConfig`,
+a compass menu-opener item (`menuitem/`, kid-safe), and a `/worldcrud menu` command.
+
+### Gate 4 — Compatibility — PASS
+- [x] Java 25 / Paper 26.1.2 build 74 compile succeeds; `mvn clean verify` green. `api-version '26.1'`
+      unchanged; version `1.2.0` → `1.3.0`.
+- [x] Dependencies: **Floodgate API `2.2.5-SNAPSHOT` + Cumulus `1.1.2` added as `provided`** (opencollab
+      repo), never shaded — the releasable JAR bundles no `org.geysermc.*`/`org.bukkit`/`io.papermc`
+      classes (verified by `unzip -l`). `plugin.yml` gains `softdepend: [floodgate]` so it loads before
+      WorldCRUD when present and the plugin still enables when absent.
+- [x] Geyser/Floodgate safety: the only two files importing `org.geysermc.*` are `FloodgateBridge` and
+      `BedrockFormRenderer`, both constructed exclusively behind a runtime Floodgate-present guard
+      (`BedrockBridge.create` / `BedrockRendererFactory.create`); the `MenuRenderer`/`BedrockBridge`/
+      `WorldSelectionSink`/`NoopBridge` seams name no Geyser type, so the plugin loads without Floodgate
+      (chest menu for everyone). Server-side gamemode/inventory swap works for Bedrock + Java; teleport
+      keyed off Bukkit world names, no chat-only flows. Mirrors the proven `xpfarm-pizza` pattern.
+
+### Gate 5 — External services — N/A
+- [x] None. No network/endpoint code added (Floodgate/Cumulus are local server APIs, form rendering only).
+
+### Gate 6 — Tests and build — PASS
+- [x] `mvn --batch-mode --no-transfer-progress clean verify` → **BUILD SUCCESS, 92 tests, 0
+      failures/errors/skipped** (up from 70). New pure-logic suites (TDD, red-first): `WorldTypesTest`
+      updated for FLAT; `WorldInventoryServiceTest` (gamemode parse + the `reconcileJoin` anti-dupe
+      decision from the review fix); `CreativeWorldSettingsTest`
+      (creative config parse + isCreativeWorld); `menu/MenuConfigTest` (menu config + item spec + slot
+      clamp); `MenuServiceTest` (dim exclusion, permission/visibility/loaded filters, order, icon
+      resolution, per-world permission); `render/ChestMenuRendererTest` (pagination arithmetic);
+      `menuitem/MenuItemServiceTest` (material resolution).
+- [x] `PluginDescriptorTest` extended: asserts the `worldcrud.menu` permission is declared and defaults
+      to `true`, and that `softdepend` includes `floodgate`.
+- [x] Releasable JAR inspected: `target/worldcrud-1.3.0.jar` embeds `version: '1.3.0'`,
+      `api-version: '26.1'`, `softdepend: [floodgate]`, main `org.xpfarm.worldcrud.WorldCRUDPlugin`;
+      no provided-scope library classes shaded in (51 own classes only).
+
+### Gate 7a — single-plugin runtime verification — PASS (with the limits below)
+Two disposable Legendary stack runs via `scripts/test-stack.sh` (image
+`05jchambers/legendary-minecraft-geyser-floodgate:latest`), the second on the fixed jar after a
+generation bug was caught and fixed (see below).
+
+- [x] Paper, Geyser, Floodgate, ViaVersion start together. Paper `Done (14.6s)!`; Java port answered a
+      real Minecraft handshake (`Paper 26.1.2 | protocol 775`, `0/20`). RCON `plugins` listed all four
+      **green**: floodgate, Geyser-Spigot, ViaVersion, WorldCRUD `1.3.0`. Zero WorldCRUD
+      exceptions/SEVERE across all boots.
+- [x] **Creative world auto-created + registered on first enable.** `onEnable` logged `World registry
+      ready: 3 registered, 3 adopted …` then `Creating shared creative world 'creative' (superflat).`
+      `worldcrud info creative` → Type `FLAT`, spawn `0.0, -60.0, 0.0`. `worlds.yml` persisted the
+      creative entry as `type: FLAT, generator: FLAT, difficulty: PEACEFUL, auto-load: true`; the
+      sticky-logout opt-out `sticky-logout.worlds.creative.enabled: false` was written to `config.yml`.
+- [x] **Genuine superflat verified block-by-block** (RCON `execute if block` probes into
+      `minecraft:creative`): bedrock at y=-64, dirt at -63 and -62, grass at -61, and **pure air** at
+      -60/-55/0/60 — no vanilla stone anywhere.
+- [x] **Restart persistence.** Restarting Paper against the same volume logged `World registry ready: 4
+      registered, 0 adopted, 1 auto-loaded, 0 missing` with **no** "Creating shared creative world" line
+      (already registered → auto-loaded, generator reattached); post-restart probes still showed grass at
+      -61 and air at -60 (flat, not regenerated to stone).
+- [x] **FLAT create + unknown-type rejection.** `worldcrud create flattest FLAT` succeeded and persisted
+      `generator: FLAT`; `worldcrud create voidtest VOID` → `Unknown world type: VOID / Valid types:
+      NORMAL, SKYBLOCK_CLASSIC, FLAT`. `worldcrud menu` from console → `Only a player can open the world
+      menu.` (player-only guard).
+- [x] **Generation bug caught and fixed at this gate.** The first run showed stone above the grass cap:
+      with `shouldGenerateNoise()==true`, Paper runs vanilla noise *in addition* to the flat generator
+      and the four flat layers only overwrote its floor. Fixed by returning `false` (disables vanilla
+      noise); re-verified clean on the second run. (Skyblock hides the same effect because its island
+      floats at y≈100.)
+- [ ] **Not exercised (gate-7a limits, left unchecked deliberately):** the actual **gamemode + inventory
+      swap on a real player join/world-change**, the **anti-dupe survival-restore on quit-in-creative**,
+      the **menu-opener item give/right-click-open**, and **Bedrock Cumulus form rendering** all need a
+      real client join (no client attaches to this headless stack). The pure logic behind them
+      (profiles, gamemode parse, filtering, pagination, material/config parse) is unit-tested, but the
+      live swaps and rendered surfaces are **gate-12 play-test obligations** for the team on
+      `play.xpfarm.org`.
+
+### Gate 7b — ecosystem matrix — NOT RUN
+- [ ] Out-of-band; no updater manifest change in this branch. Not a release prerequisite.
+
+### Gates 8–12 — release / updater / deploy / handoff — NOT PERFORMED (out of scope this run)
+- [ ] Unpushed local branch. No tag, release, updater edit, or deployment. **Rollback:** the branch is
+      isolated; `main` and M1's branch are untouched. `inventories.yml` is new machine-written state
+      created on first player entry to creative; removing the plugin leaves worlds on disk (Paper owns
+      them).
 
 ---
 

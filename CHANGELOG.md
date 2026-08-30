@@ -2,11 +2,15 @@
 
 All notable changes to WorldCRUD are documented here.
 
-## 1.3.0 - 2026-08-29
+## 1.3.0 - 2026-08-30
 
-Milestone 2: Reconnect — reconcile the world registry against what is on disk.
+Two milestones integrated on top of the Milestone 1 registry (1.2.0): **Milestone 2** —
+reconnect/forget to reconcile the registry against disk — and **Milestone 4** — a shared
+creative world and a native, Bedrock-first world-jump menu.
 
 ### Added
+
+Reconnect & registry reconciliation (Milestone 2)
 
 - `/worldcrud reconnect` reconciles the registry with disk and applies three jobs:
   **adopt** orphaned world folders (present on disk, absent from the registry), **correct** an
@@ -25,6 +29,37 @@ Milestone 2: Reconnect — reconcile the world registry against what is on disk.
   them as separate managed worlds.
 - Tab-completion for `reconnect` lists orphaned + missing world names (and a type override); `forget`
   lists missing world names.
+
+Shared creative world & native menu (Milestone 4)
+
+- **Creative world.** A single shared superflat (`FLAT`) creative world, auto-created and
+  registered on first enable so it persists and auto-loads. Entering it forces CREATIVE and swaps
+  to a separate creative inventory; leaving restores the player's prior gamemode and survival
+  inventory (stored write-through in `inventories.yml`), so creative-spawned items never leak into
+  survival. Calm builder defaults: peaceful, no PvP, no explosions or fire spread, always day and
+  clear weather. It opts out of sticky-logout.
+- **Real `FLAT` world type.** A genuine superflat generator (bedrock/dirt/dirt/grass on every
+  chunk), restoring the `FLAT` type Milestone 1 removed as a fake silent-fallback. Canonical type
+  set is now `NORMAL`, `SKYBLOCK_CLASSIC`, `FLAT`.
+- **Native world-jump menu.** A Bedrock-first menu — a Cumulus form for Bedrock/Geyser players, a
+  paged Java chest for everyone else — auto-populated from the registry (excludes `_nether`/
+  `_the_end` children), filtered per-world by permission and a config visibility flag, each with a
+  per-world icon. Selecting a world teleports directly in-process, so the creative gamemode/inventory
+  swap applies with no command round-trip.
+- **Menu-opener item** (a compass by default, configurable) given on join: locked to a slot,
+  non-droppable, clicks cancelled, survives death — the same kid-safe pattern as `xpfarm-pizza`.
+- **`/worldcrud menu`** command (permission `worldcrud.menu`, default true) so pizza can open the
+  menu via a dispatched button.
+- Config sections `creative-world` and `menu`; permission `worldcrud.menu` plus the runtime-
+  registered per-world node `worldcrud.menu.world.<world>` (default true).
+- Floodgate and Cumulus added as **soft** dependencies (`provided` scope, never shaded); without
+  Floodgate everyone gets the chest menu.
+
+### Changed
+
+- The `worldcrud` command no longer has a command-level permission. Mutating subcommands remain
+  gated on `worldcrud.admin`/`worldcrud.teleport` internally and `menu` on `worldcrud.menu`; the
+  read-only `help`/`version`/`list`/`info` subcommands are now reachable by any player.
 
 ## 1.2.0 - 2026-08-29
 
