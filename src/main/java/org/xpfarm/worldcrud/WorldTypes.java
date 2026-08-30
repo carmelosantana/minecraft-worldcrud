@@ -4,7 +4,8 @@ import java.util.Optional;
 
 public enum WorldTypes {
     NORMAL,
-    SKYBLOCK_CLASSIC;
+    SKYBLOCK_CLASSIC,
+    FLAT;
 
     /**
      * Parse a world-type string into a canonical {@link WorldTypes}.

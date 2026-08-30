@@ -16,7 +16,7 @@ import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.xpfarm.worldcrud.generators.ClassicSkyblockGenerator;
+import org.xpfarm.worldcrud.generators.WorldGenerators;
 
 import java.io.File;
 import java.io.IOException;
@@ -44,7 +44,6 @@ public final class WorldRegistry {
 
     private static final String NETHER_SUFFIX = "_nether";
     private static final String END_SUFFIX = "_the_end";
-    private static final String SKYBLOCK_GENERATOR = "SKYBLOCK_CLASSIC";
 
     private final Map<String, WorldEntry> entries = new ConcurrentHashMap<>();
     private final File worldsFile;
@@ -283,10 +282,7 @@ public final class WorldRegistry {
     private World loadWorld(WorldEntry entry) {
         WorldCreator creator = new WorldCreator(entry.getName());
         creator.environment(entry.getEnvironment());
-        if (SKYBLOCK_GENERATOR.equals(entry.getGenerator())) {
-            creator.generator(new ClassicSkyblockGenerator());
-            creator.generateStructures(false);
-        }
+        WorldGenerators.attach(creator, entry.getGenerator());
         return creator.createWorld();
     }
 

@@ -12,18 +12,20 @@ class WorldTypesTest {
     void testParseRecognizedTypes() {
         assertEquals(Optional.of(WorldTypes.NORMAL), WorldTypes.parse("NORMAL"));
         assertEquals(Optional.of(WorldTypes.SKYBLOCK_CLASSIC), WorldTypes.parse("SKYBLOCK_CLASSIC"));
+        assertEquals(Optional.of(WorldTypes.FLAT), WorldTypes.parse("FLAT"));
     }
 
     @Test
     void testParseIsCaseInsensitive() {
         assertEquals(Optional.of(WorldTypes.NORMAL), WorldTypes.parse("normal"));
         assertEquals(Optional.of(WorldTypes.SKYBLOCK_CLASSIC), WorldTypes.parse("skyblock_classic"));
+        assertEquals(Optional.of(WorldTypes.FLAT), WorldTypes.parse("flat"));
     }
 
     @Test
     void testParseUnrecognizedReturnsEmpty() {
-        assertEquals(Optional.empty(), WorldTypes.parse("FLAT"));
         assertEquals(Optional.empty(), WorldTypes.parse("VOID"));
+        assertEquals(Optional.empty(), WorldTypes.parse("ISLAND"));
         assertEquals(Optional.empty(), WorldTypes.parse("INVALID"));
     }
 
@@ -38,9 +40,10 @@ class WorldTypesTest {
     void testGetValidTypes() {
         String[] validTypes = WorldTypes.getValidTypes();
         assertNotNull(validTypes);
-        assertEquals(2, validTypes.length);
+        assertEquals(3, validTypes.length);
         assertTrue(containsValue(validTypes, "NORMAL"));
         assertTrue(containsValue(validTypes, "SKYBLOCK_CLASSIC"));
+        assertTrue(containsValue(validTypes, "FLAT"));
     }
 
     private boolean containsValue(String[] array, String value) {
