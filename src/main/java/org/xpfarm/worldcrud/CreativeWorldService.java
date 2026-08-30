@@ -147,19 +147,29 @@ public final class CreativeWorldService {
      * Parsed {@code creative-world} config: whether the feature is on, the world's name, and the
      * menu icon material name. Pure holder with a server-free {@link #from} parser.
      */
-    public record CreativeSettings(boolean enabled, String worldName, String icon) {
+    public record CreativeSettings(boolean enabled, String worldName, String icon,
+                                    boolean voidProtection, boolean protectFloor) {
 
         static final String DEFAULT_NAME = "creative";
         static final String DEFAULT_ICON = "GRASS_BLOCK";
+        static final boolean DEFAULT_VOID_PROTECTION = true;
+        static final boolean DEFAULT_PROTECT_FLOOR = true;
+
+        /** Preserves existing 3-arg call sites; defaults both protection flags on. */
+        public CreativeSettings(boolean enabled, String worldName, String icon) {
+            this(enabled, worldName, icon, DEFAULT_VOID_PROTECTION, DEFAULT_PROTECT_FLOOR);
+        }
 
         public static CreativeSettings from(ConfigurationSection section) {
             if (section == null) {
-                return new CreativeSettings(true, DEFAULT_NAME, DEFAULT_ICON);
+                return new CreativeSettings(true, DEFAULT_NAME, DEFAULT_ICON, true, true);
             }
             boolean enabled = section.getBoolean("enabled", true);
             String name = trimmedOr(section.getString("name"), DEFAULT_NAME);
             String icon = trimmedOr(section.getString("icon"), DEFAULT_ICON);
-            return new CreativeSettings(enabled, name, icon);
+            boolean voidProtection = section.getBoolean("void-protection", DEFAULT_VOID_PROTECTION);
+            boolean protectFloor = section.getBoolean("protect-floor", DEFAULT_PROTECT_FLOOR);
+            return new CreativeSettings(enabled, name, icon, voidProtection, protectFloor);
         }
 
         private static String trimmedOr(String value, String fallback) {

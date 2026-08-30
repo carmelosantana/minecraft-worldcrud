@@ -40,6 +40,16 @@ class CreativeWorldSettingsTest {
         assertTrue(s.enabled());
         assertEquals("creative", s.worldName());
         assertEquals("GRASS_BLOCK", s.icon());
+        assertTrue(s.voidProtection());
+        assertTrue(s.protectFloor());
+    }
+
+    @Test
+    void defaultsWhenSectionPresentButKeysAbsent() {
+        CreativeWorldService.CreativeSettings s = parse(
+                "creative-world:\n  enabled: false\n  name: build\n  icon: DIAMOND_PICKAXE\n");
+        assertTrue(s.voidProtection());
+        assertTrue(s.protectFloor());
     }
 
     @Test
@@ -49,6 +59,14 @@ class CreativeWorldSettingsTest {
         assertFalse(s.enabled());
         assertEquals("build", s.worldName());
         assertEquals("DIAMOND_PICKAXE", s.icon());
+    }
+
+    @Test
+    void explicitFalseVoidProtectionAndProtectFloorAreHonored() {
+        CreativeWorldService.CreativeSettings s = parse(
+                "creative-world:\n  void-protection: false\n  protect-floor: false\n");
+        assertFalse(s.voidProtection());
+        assertFalse(s.protectFloor());
     }
 
     @Test
