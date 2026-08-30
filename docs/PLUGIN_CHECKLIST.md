@@ -105,8 +105,17 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
 - Release URL: https://github.com/carmelosantana/minecraft-worldcrud/releases/tag/v1.3.1
 
 ### Gate 10 — Updater
-- [ ] Not yet recorded — expected no manifest edit (WorldCRUD already enrolled, unpinned, follows
-      latest stable).
+- [x] No manifest edit needed. Existing `plugins.json` entry is correct and unpinned:
+      `repo: carmelosantana/minecraft-worldcrud`, `destination: worldcrud.jar` (unique),
+      `asset_regex: ^worldcrud-[0-9].*\.jar$` (anchored — matches `worldcrud-1.3.1.jar`, excludes
+      `original-*`), `legacy_globs: [worldcrud-[0-9]*.jar]`, no `pin` → resolves latest stable.
+- [x] `python3 -m json.tool plugins.json` valid; updater unit suite `11 tests … OK`.
+- [x] Disposable-sandbox behaviors (WorldCRUD-only manifest, all three paths sandboxed, then
+      discarded): fresh → `would install v1.3.1`; real → `installed v1.3.1`; repeat →
+      `already current (v1.3.1)`; destination replacement backed up (`worldcrud.jar.*.bak`);
+      legacy `worldcrud-1.2.0.jar` archived (`worldcrud-1.2.0.jar.*.legacy.bak`). Checksum verify
+      runs implicitly on real install; endpoint/download/checksum failure paths covered by the unit
+      suite. No commit/push to the updater repo (no change to enroll).
 
 ### Gate 11 — Deployment readiness
 - [ ] Not yet recorded.
