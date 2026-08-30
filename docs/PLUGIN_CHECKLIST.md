@@ -36,17 +36,56 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
 - Branch: `fix/creative-void-protection-1.3.1`.
 
 ### Gate 4 — Compatibility
-- [ ] Not yet recorded — pending the dev-cycle skill pass.
+- [x] Compiled Java 25 against Paper `26.1.2` build 74; embedded `plugin.yml` `api-version: '26.1'`
+      (verified in shaded JAR). No new dependencies added; `softdepend: [floodgate]` unchanged.
+- [x] Geyser/Floodgate/ViaVersion safety: the fix is entirely server-side event handling
+      (teleport, cancel VOID `EntityDamageEvent`, cancel bedrock `BlockBreakEvent`) with **no new
+      player-facing input surface** — no chat prompts, no forms, no inventory UI, no protocol
+      assumptions. Rescue is identity- and protocol-agnostic, so it behaves identically for Java,
+      Floodgate-linked, and ViaVersion-bridged Bedrock clients.
 
 ### Gate 5 — External services
-- [ ] Not yet recorded — expected N/A (no network/endpoint code touched).
+- [x] N/A — no network/endpoint/integration code touched. The change adds only Bukkit event
+      handlers and a pure decision class.
 
 ### Gate 6 — Tests and build
-- [ ] Not yet recorded — pending `mvn clean verify` evidence for this branch.
+- [x] `mvn clean verify` → **BUILD SUCCESS**, `Tests run: 127, Failures: 0, Errors: 0, Skipped: 0`.
+      New pure-logic coverage: `VoidProtectionTest` (5 tests — `belowSafeThreshold` boundary incl.
+      exactly-at-floor, shipped scenario; `isProtectedFloor` bedrock vs non-floor) +
+      `CreativeWorldSettingsTest` (defaults-on, explicit-false honored for both new keys).
+- [x] Shaded JAR inspected: `target/worldcrud-1.3.1.jar` (142664 B); embedded `plugin.yml` shows
+      `version: '1.3.1'`, `main: org.xpfarm.worldcrud.WorldCRUDPlugin`, `api-version: '26.1'`,
+      `softdepend: [floodgate]`, commands/permissions intact. No `original-*` shipped; no server
+      API (Paper/Bukkit) or secret-bearing file bundled.
 
 ### Gate 7a — single-plugin runtime verification
-- [ ] Not yet recorded — pending a disposable-stack run exercising void-protection/protect-floor
-      live.
+- [x] Disposable Legendary stack (`scripts/test-stack.sh up` → `rcon` → `down`), JAR
+      `worldcrud-1.3.1.jar`. Paper `Done (15.416s)`; Java port served a real Minecraft handshake
+      (Paper 26.1.2, protocol 775). `rcon "plugins"` → all four **green**: `floodgate`,
+      `Geyser-Spigot`, `ViaVersion`, `WorldCRUD` — the whole cross-play stack started together.
+- [x] Clean enable: `Enabling WorldCRUD v1.3.1` → `Creating shared creative world 'creative'
+      (superflat)` → `WorldCRUD plugin enabled successfully!`. Zero SEVERE/ERROR/Exception from
+      WorldCRUD (and none stack-wide). No leaked secrets in logs.
+- [x] Substrate the fix acts on, verified live: `worldcrud info creative` → **Type: FLAT**,
+      **Spawn: 0.0, -60.0, 0.0**. Spawn Y (−60) is above the world floor (minHeight −64), so the
+      rescue teleport target is itself safe (`belowSafeThreshold(-60,-64)` = false) — runtime
+      confirmation that the void-rescue re-entrancy terminates in one hop for the shipped world.
+- [x] `worldcrud reload` → `Configuration reloaded successfully` — confirms the protection flags
+      are read from live config (the `/worldcrud reload` path the handlers rely on).
+- [x] Stack torn down, slot lease released (`stack down, slot released`).
+
+**Gate 7a could NOT reach (headless; no client attaches) — PLAY-TEST OBLIGATION for gate 12:**
+- The actual void rescue firing: a player breaking the bedrock floor and falling below −64, then
+  being teleported back to spawn with VOID damage cancelled. `onPlayerMove` / `onEntityDamage`
+  are player-driven events no RCON command can trigger.
+- The bedrock-floor break being cancelled (`onBlockBreak`) in-world by a creative player.
+- Both need a real Java client on `play.xpfarm.org` (Bedrock untested per the original report).
+  The pure threshold/floor decision logic IS unit-tested (`VoidProtectionTest`, 5 tests); only the
+  live event wiring awaits a client.
+
+### Gate 7b — ecosystem matrix
+- [x] NOT RUN (out-of-band, not required for release): this patch changes no updater manifest
+      entry and does not bump the Paper/Geyser/Floodgate/ViaVersion baseline.
 
 ### Gate 7b — ecosystem matrix
 - [ ] Not yet recorded — expected NOT RUN (patch does not touch the updater manifest or the
