@@ -15,6 +15,12 @@ creative-world:
   name: creative
   # The icon shown for the creative world in the native menu (a Bukkit Material name).
   icon: GRASS_BLOCK
+  # Rescue players who fall into the void below the world floor: teleport them back to spawn
+  # (creative can break the floor, and void damage kills even in creative). Protects any
+  # creative-managed world.
+  void-protection: true
+  # Stop players from breaking the bedrock floor of the creative world.
+  protect-floor: true
 
 # Native World-Jump Menu (M4)
 # A Bedrock-first menu (Cumulus form for Bedrock players, Java chest for everyone else) that lets

@@ -9,19 +9,33 @@
  */
 package org.xpfarm.worldcrud;
 
+import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 
 /**
- * Enforces the calm-builder rule that fire spread and explosions never happen in the creative world.
+ * Enforces creative-world safety and calm-builder rules: fire spread and explosions never happen in
+ * the creative world, players who fall into the void are rescued back to spawn, and the bedrock
+ * floor cannot be broken.
  *
  * <p>Fire spread and burn are already off via the {@code doFireTick} gamerule
  * {@link CreativeWorldService} sets; explosions have no gamerule, so TNT, beds, respawn anchors, and
  * end crystals are cancelled here whenever they detonate inside the creative world. Peaceful
  * difficulty already removes hostile mobs, so creeper explosions never arise in the first place.
+ *
+ * <p>Void rescue is two-layered: {@link #onPlayerMove} proactively teleports a player back to spawn
+ * the moment they drop below the world's floor, and {@link #onEntityDamage} is a backstop that
+ * cancels actual VOID damage and rescues on any arrival path the move check might miss. Both defer
+ * their y/material decisions to the pure {@link VoidProtection} logic and read
+ * {@link CreativeWorldService#settings()} live so {@code /worldcrud reload} takes effect
+ * immediately.
  */
 public final class CreativeWorldListener implements Listener {
 
@@ -45,7 +59,63 @@ public final class CreativeWorldListener implements Listener {
         }
     }
 
+    @EventHandler(ignoreCancelled = true)
+    public void onPlayerMove(PlayerMoveEvent event) {
+        Location to = event.getTo();
+        if (to == null) {
+            return;
+        }
+        World world = to.getWorld();
+        if (world == null || !isCreative(world)) {
+            return;
+        }
+        if (!creativeWorldService.settings().voidProtection()) {
+            return;
+        }
+        if (VoidProtection.belowSafeThreshold(to.getY(), world.getMinHeight())) {
+            event.getPlayer().teleport(safeSpawn(world));
+            event.getPlayer().setFallDistance(0f);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onEntityDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        World world = player.getWorld();
+        if (!isCreative(world)) {
+            return;
+        }
+        if (!creativeWorldService.settings().voidProtection()) {
+            return;
+        }
+        if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
+            event.setCancelled(true);
+            player.teleport(safeSpawn(world));
+            player.setFallDistance(0f);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent event) {
+        World world = event.getBlock().getWorld();
+        if (!isCreative(world)) {
+            return;
+        }
+        if (!creativeWorldService.settings().protectFloor()) {
+            return;
+        }
+        if (VoidProtection.isProtectedFloor(event.getBlock().getType())) {
+            event.setCancelled(true);
+        }
+    }
+
     private boolean isCreative(World world) {
         return world != null && creativeWorldService.isCreativeWorld(world.getName());
+    }
+
+    private static Location safeSpawn(World world) {
+        return world.getSpawnLocation();
     }
 }
