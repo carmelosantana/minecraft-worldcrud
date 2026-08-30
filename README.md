@@ -14,6 +14,18 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 - Worlds created at runtime survive server restarts and auto-load at startup
 - On first boot, existing on-disk worlds (including the core main/nether/end) are adopted into the registry
 
+### 🔁 Reconnect
+- `/worldcrud reconnect` reconciles the registry against what is on disk: **adopts** orphaned world
+  folders (present on disk, absent from the registry), **corrects** an adopted world's type/generator
+  (e.g. a skyblock world stuck as `NORMAL`), and **surfaces** missing worlds (registered but the
+  folder is gone)
+- Report-first and **non-destructive** — it only loads and registers, never deletes or moves files
+- Detection uses `level.dat` and the layout-aware resolver (classic and Paper dimension layouts) and
+  groups `<name>_nether` / `<name>_the_end` with their base world
+- Worlds WorldCRUD creates carry a marker file recording their type/generator, so reconnect
+  auto-detects them; for others pass the type: `/worldcrud reconnect <name> <type>`
+- Missing entries are never auto-purged — `/worldcrud forget <name>` removes one deliberately
+
 ### 🌎 World Borders
 - Set world borders during creation or for existing worlds
 - Support for radius-based border sizing (e.g., 1000 blocks = 1000 block radius)
@@ -62,6 +74,8 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 | `/worldcrud clear <name>` | Remove entities and drops | `worldcrud.admin` |
 | `/worldcrud save <name>` | Save the world state | `worldcrud.admin` |
 | `/worldcrud load <name>` | Load the world | `worldcrud.admin` |
+| `/worldcrud reconnect [name] [type]` | Reconcile registry with disk: adopt orphaned folders, correct types, surface missing worlds (non-destructive) | `worldcrud.admin` |
+| `/worldcrud forget <name>` | Drop a missing world (folder gone) from the registry | `worldcrud.admin` |
 | `/worldcrud border <name> <size>` | Set world border for existing world | `worldcrud.admin` |
 | `/worldcrud sticky <enable\|disable\|status\|world>` | Manage sticky-logout behavior | `worldcrud.admin` |
 | `/worldcrud playerdata <list\|player>` | Inspect stored player data | `worldcrud.admin` |

@@ -2,6 +2,30 @@
 
 All notable changes to WorldCRUD are documented here.
 
+## 1.3.0 - 2026-08-29
+
+Milestone 2: Reconnect — reconcile the world registry against what is on disk.
+
+### Added
+
+- `/worldcrud reconnect` reconciles the registry with disk and applies three jobs:
+  **adopt** orphaned world folders (present on disk, absent from the registry), **correct** an
+  adopted world's type/generator (e.g. a skyblock world stuck as `NORMAL` so it loads without its
+  generator), and **surface** missing worlds (registered but the folder is gone). It prints a report
+  first, then applies. Non-destructive — it only loads and registers, never deletes or moves files.
+- `/worldcrud reconnect <name> [type]` reconnects a single world; an optional type overrides
+  detection.
+- `/worldcrud forget <name>` removes a missing world from the registry. Missing entries are never
+  auto-purged (the folder may return), so removal is always a deliberate `forget`.
+- WorldCRUD now writes a small marker file (type + generator id) into every world folder it creates,
+  so reconnect auto-detects the correct type for plugin-made worlds. Orphans without a marker
+  (external copies, or worlds created before this) fall back to the admin-supplied type.
+- Orphan detection uses `level.dat` and the layout-aware resolver (classic and Paper dimension
+  layouts) and groups `<name>_nether` / `<name>_the_end` with their base world rather than adopting
+  them as separate managed worlds.
+- Tab-completion for `reconnect` lists orphaned + missing world names (and a type override); `forget`
+  lists missing world names.
+
 ## 1.2.0 - 2026-08-29
 
 Milestone 1 overhaul: a persistent, restart-surviving world model and a large batch of

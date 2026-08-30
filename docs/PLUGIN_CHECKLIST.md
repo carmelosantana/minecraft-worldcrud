@@ -17,7 +17,118 @@ Leave an unchecked box with a short explanation when a gate is not complete; do 
 Maven `artifactId`: `worldcrud`. `plugin.yml` name: `WorldCRUD`. Releasable JAR: `worldcrud-<version>.jar`.
 
 The `1.1.2` sections below are the prior patch's record and are left intact as history. The `1.2.0`
-Milestone 1 evidence is recorded immediately below.
+Milestone 1 and `1.3.0` Milestone 2 evidence are recorded immediately below (newest first).
+
+---
+
+## Milestone 2 (`1.3.0`) — dev-cycle evidence (2026-08-29)
+
+Built to the decided overhaul spec (`.scratch/worldcrud-overhaul/` issue #05; CONTEXT.md glossary for
+*reconnect* / *orphaned* / *missing* / *marker file* / *forget*) via the `/sdd opus` flow: opus
+implementer (TDD, small commits) + an adversarial opus whole-branch review whose findings were all
+addressed, then gate-7a runtime verification on a disposable Legendary stack. Branch
+`claude/festive-kepler-d07111` off M1's branch `claude/practical-hugle-3756f1` (M1 is unmerged, so M2
+builds directly on the M1 registry/resolver). **Not pushed, not tagged, not released** (release out of
+scope for this run).
+
+**What M2 delivered:** the Reconnect feature — a manual `/worldcrud reconnect` that reconciles the
+registry against disk with three jobs: **adopt** orphaned folders (on disk, not registered),
+**correct** an adopted world's type/generator (admin arg or a marker file), and **surface missing**
+registry worlds (folder gone). Detection reuses M1's layout-aware `WorldFolders` resolver
+(`level.dat`-based, classic + Paper dimension layout), groups `<name>_nether`/`<name>_the_end` with
+their base, and skips core dimension folders. WorldCRUD now writes a `worldcrud-marker.yml`
+(type + generator id) into every world folder it **creates** so reconnect auto-detects plugin-made
+worlds. Non-destructive and report-first: reconnect only loads + registers (never deletes/moves);
+**missing** worlds are flagged and never auto-purged; a separate `/worldcrud forget <name>` removes a
+missing entry. Permission `worldcrud.admin`; tab-completion lists orphaned + missing names.
+
+New classes: `WorldMarker`, `WorldReconciler`, `ReconnectReport`. Changed: `WorldManager` (marker write
+on create; `scanForReconnect`/`adoptOrphan`/`correctType`/`reconnectWorld`/`forgetWorld`),
+`WorldCRUDCommand` (`reconnect`/`forget` handlers, help, tab-completion). 5 commits,
+`4641ba3..HEAD`.
+
+### Gate 4 — Compatibility — PASS
+- [x] Java 25 / Paper 26.1.2 build 74 compile succeeds. `mvn clean verify` green.
+- [x] `plugin.yml` `api-version` stays `'26.1'`; version bumped `1.2.0` → `1.3.0` (M1's 1.2.0 is
+      unreleased; M2 is a distinct feature milestone, so it takes the next minor). Verified embedded in
+      `target/worldcrud-1.3.0.jar` (`version: '1.3.0'`, `api-version: '26.1'`).
+- [x] Dependencies unchanged (paper-api `provided`, junit `test`); no new hard/soft depends.
+- [x] Geyser/Floodgate/ViaVersion review: `reconnect`/`forget` take a `CommandSender` with no
+      `instanceof Player` assumption (RCON/console-drivable — exercised live over RCON); no chat-only
+      flows; no new player-name resolution; no Geyser API called. `correctType` moves players to the
+      primary spawn before an unload, Bedrock-safe.
+
+### Gate 5 — External services — N/A
+- [x] None. No network/endpoint code added or present.
+
+### Gate 6 — Tests and build — PASS
+- [x] `mvn --batch-mode --no-transfer-progress clean verify` → **BUILD SUCCESS, 98 tests, 0
+      failures/errors/skipped** (was 70 at M1; +28: `WorldMarkerTest` 11, `WorldReconcilerTest` 17,
+      `WorldManagerTest` +1 `generatorFor`, minus overlaps). New suites are pure/server-free (TDD,
+      red-first): `WorldMarkerTest` (map round-trip, write/read via @TempDir, corrupt/empty/unknown
+      marker → null so a damaged marker can never downgrade a skyblock world), `WorldReconcilerTest`
+      (orphan detection both layouts, `_nether`/`_the_end` grouping, core-dimension skip, marker-based
+      type, missing/loaded/present classification, mismatch detection incl. the corrupt-marker
+      regression).
+- [x] `PluginDescriptorTest` still green (api-version 26.1, `worldcrud` command, admin/teleport nodes).
+- [x] Releasable JAR inspected: `target/worldcrud-1.3.0.jar` embeds `version: '1.3.0'`,
+      `api-version: '26.1'`, main `org.xpfarm.worldcrud.WorldCRUDPlugin`.
+
+### Gate 7a — single-plugin runtime verification — PASS (with the limits below)
+Disposable Legendary stack via `scripts/test-stack.sh up` (shared rig; image
+`05jchambers/legendary-minecraft-geyser-floodgate:latest`) on the built `worldcrud-1.3.0.jar`.
+
+- [x] Paper, Geyser, Floodgate, ViaVersion start together. Paper `Done (15.462s)!`; Java port answered
+      a real handshake (`Paper 26.1.2 | protocol 775`, `0/20`); RCON `plugins` listed all four **green**
+      including WorldCRUD `1.3.0`. Zero WorldCRUD exceptions/SEVERE across the whole run.
+- [x] **Marker written on create, in the Paper dimension layout.** `/worldcrud create m2normal NORMAL`
+      and `/worldcrud create m2sky SKYBLOCK_CLASSIC` wrote `worldcrud-marker.yml` into
+      `/minecraft/world/dimensions/minecraft/m2normal/` and `.../m2sky/` — confirming worlds live under
+      `<container>/<primary>/dimensions/minecraft/<name>`, not the container top level, and the marker
+      lands via `world.getWorldFolder()`. `m2sky` marker recorded `type: SKYBLOCK_CLASSIC`,
+      `generator: SKYBLOCK_CLASSIC`.
+- [x] **Orphan adoption with marker-based type auto-detection.** A folder copied to
+      `.../dimensions/minecraft/m2skyorphan` (not in the registry, carrying its skyblock marker) was
+      found by `/worldcrud reconnect` and adopted as `SKYBLOCK_CLASSIC (from marker)`, loaded, and
+      persisted to `worlds.yml` with its generator — proving the scan reuses the layout-aware resolver
+      (found an orphan under the dimension root, not the top level).
+- [x] **Type correction via admin arg.** A markerless orphan `m2fixme` adopted as NORMAL, then
+      `/worldcrud reconnect m2fixme SKYBLOCK_CLASSIC` corrected it — `worlds.yml` flipped to
+      `SKYBLOCK_CLASSIC` + `generator: SKYBLOCK_CLASSIC`, world reloaded with its generator. Folder
+      preserved (non-destructive).
+- [x] **Core-world guard (review finding C1).** `/worldcrud reconnect world SKYBLOCK_CLASSIC` and
+      `... world_nether SKYBLOCK_CLASSIC` were both refused ("core world; its type is never changed by
+      reconnect"); `worlds.yml` core entries stayed `NORMAL`.
+- [x] **Missing surfaced, never auto-purged; forget removes it.** A ghost registry entry (folder
+      absent) injected into `worlds.yml` + restart: boot logged `World 'm2ghost' is registered but its
+      folder is missing; skipping (left for reconnect)` and `1 missing (skipped)` — enable did not fail.
+      `/worldcrud reconnect` surfaced it under "Missing worlds … flagged, NOT removed" and left the
+      entry in `worlds.yml`; `/worldcrud forget m2ghost` removed it (entry gone); a re-scan reported
+      "Registry and disk are in sync."
+- [x] **forget guards.** `forget m2normal` (present) refused with "not missing … use delete";
+      `forget world` (core) refused; `forget nosuchworld` → "not in the registry."
+- [ ] **Not exercised (gate-7a limits, left unchecked deliberately):** no real Java/Bedrock client
+      joined the headless stack, so the in-game world *contents* after a skyblock correction (new
+      chunks generating as void/island) and any Bedrock-client rendering were not visually confirmed —
+      the registry/generator wiring and command outputs were verified over RCON. A gate-12 play-test
+      obligation on `play.xpfarm.org`.
+
+### Known limitations (M2)
+- **Adopted orphans load with `NORMAL` environment and their grouped `<name>_nether`/`<name>_the_end`
+  dimensions are not separately registered** (the marker records type/generator, not environment).
+  Spec-consistent (dimensions are grouped with the base world), but an externally-copied multi-dimension
+  world's extra dimensions stay dormant. Documented, not a defect.
+- **`correctType` reattaches the generator on reload but cannot regenerate already-generated chunks** —
+  only new chunks use the reattached generator. The success message says so.
+- **Runtime apply paths** (`adoptOrphan`/`correctType`/`forgetWorld`) use Bukkit statics and are
+  runtime-verified above, not unit-tested (no MockBukkit in this project); the pure discovery/marker
+  logic is unit-tested.
+
+### Gates 7b–12 — NOT PERFORMED (out of scope this run)
+- [ ] Unpushed local branch; no matrix run, tag, release, updater edit, or deployment. **Rollback:** the
+      branch is isolated. The only new persisted state is `worldcrud-marker.yml` files inside worlds
+      WorldCRUD creates (inert to other tools) and `worlds.yml` entries; removing the plugin leaves
+      worlds on disk (Paper still owns them).
 
 ---
 

@@ -87,6 +87,10 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 return handleSaveCommand(sender, args);
             case "load":
                 return handleLoadCommand(sender, args);
+            case "reconnect":
+                return handleReconnectCommand(sender, args);
+            case "forget":
+                return handleForgetCommand(sender, args);
             case "info":
                 return handleInfoCommand(sender, args);
             case "list":
@@ -707,6 +711,165 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         return true;
     }
     
+    /**
+     * {@code /worldcrud reconnect [<name> [type]]} — reconcile the registry against disk.
+     *
+     * <p>With no argument it prints a report (orphaned / missing / type-mismatched) then applies:
+     * adopts orphaned folders, corrects type-mismatched worlds, and surfaces missing worlds without
+     * removing them. With a name it acts on that world alone; an optional type overrides marker
+     * detection. Non-destructive throughout — never deletes or moves world files.
+     */
+    private boolean handleReconnectCommand(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) return true;
+
+        if (args.length < 2) {
+            reconnectAll(sender);
+            return true;
+        }
+
+        String worldName = args[1];
+        WorldTypes explicitType = null;
+        if (args.length >= 3) {
+            Optional<WorldTypes> parsed = WorldTypes.parse(args[2]);
+            if (parsed.isEmpty()) {
+                plugin.sendMessage(sender, "Unknown world type: " + args[2], NamedTextColor.RED);
+                plugin.sendMessage(sender, "Valid types: " + String.join(", ", WorldTypes.getValidTypes()), NamedTextColor.RED);
+                return true;
+            }
+            explicitType = parsed.get();
+        }
+
+        WorldManager.ReconnectResult result = worldManager.reconnectWorld(worldName, explicitType);
+        switch (result.status()) {
+            case ADOPTED:
+                plugin.sendMessage(sender, "Adopted orphaned world '" + worldName + "' as "
+                        + result.type() + " and loaded it.", NamedTextColor.GREEN);
+                break;
+            case CORRECTED:
+                plugin.sendMessage(sender, "Reconnected '" + worldName + "': corrected type to "
+                        + result.type() + " and reattached its generator on reload. Note: already-"
+                        + "generated chunks keep their old terrain; only new chunks use the generator.",
+                        NamedTextColor.GREEN);
+                break;
+            case ALREADY_OK:
+                plugin.sendMessage(sender, "'" + worldName + "' is already registered as "
+                        + result.type() + "; nothing to reconnect. Pass a type to force a change.",
+                        NamedTextColor.YELLOW);
+                break;
+            case CORE:
+                plugin.sendMessage(sender, "'" + worldName + "' is a core world; its type is never "
+                        + "changed by reconnect.", NamedTextColor.YELLOW);
+                break;
+            case MISSING:
+                plugin.sendMessage(sender, "'" + worldName + "' is registered but its folder is gone. "
+                        + "It cannot be reconnected. Use /worldcrud forget " + worldName
+                        + " to drop it from the registry.", NamedTextColor.YELLOW);
+                break;
+            case NOT_FOUND:
+                plugin.sendMessage(sender, "No orphaned folder and no registry entry named '"
+                        + worldName + "'. Run /worldcrud reconnect to see reconnectable worlds.",
+                        NamedTextColor.RED);
+                break;
+            case FAILED:
+                plugin.sendMessage(sender, "Failed to reconnect '" + worldName
+                        + "'; see the server log.", NamedTextColor.RED);
+                break;
+        }
+        return true;
+    }
+
+    /** Print the reconcile report, then adopt orphans and correct mismatches; surface missing. */
+    private void reconnectAll(CommandSender sender) {
+        ReconnectReport report;
+        try {
+            report = worldManager.scanForReconnect();
+        } catch (RuntimeException e) {
+            plugin.sendMessage(sender, "Reconnect scan failed: " + e.getMessage()
+                    + " (see the server log).", NamedTextColor.RED);
+            return;
+        }
+
+        sender.sendMessage(Component.text("=== Reconnect Report ===", NamedTextColor.GOLD));
+        if (report.isEmpty()) {
+            plugin.sendMessage(sender, "Registry and disk are in sync. Nothing to reconnect.", NamedTextColor.GREEN);
+            return;
+        }
+
+        if (!report.orphaned().isEmpty()) {
+            plugin.sendMessage(sender, "Orphaned folders (not in registry) — adopting:", NamedTextColor.AQUA);
+            for (ReconnectReport.Orphan orphan : report.orphaned()) {
+                WorldTypes type = orphan.detectedType();
+                boolean ok = worldManager.adoptOrphan(orphan.name(), type, orphan.detectedGenerator());
+                String detail = type + (orphan.fromMarker() ? " (from marker)" : "");
+                if (ok) {
+                    plugin.sendMessage(sender, "  + " + orphan.name() + " -> adopted as " + detail,
+                            NamedTextColor.GREEN);
+                } else {
+                    plugin.sendMessage(sender, "  ! " + orphan.name()
+                            + " -> registered but failed to load (see log)", NamedTextColor.RED);
+                }
+            }
+        }
+
+        if (!report.mismatched().isEmpty()) {
+            plugin.sendMessage(sender, "Type-mismatched worlds (marker disagrees) — correcting:", NamedTextColor.AQUA);
+            for (ReconnectReport.Mismatch mismatch : report.mismatched()) {
+                boolean ok = worldManager.correctType(
+                        mismatch.name(), mismatch.detectedType(), mismatch.detectedGenerator());
+                String change = mismatch.currentType() + " -> " + mismatch.detectedType();
+                if (ok) {
+                    plugin.sendMessage(sender, "  ~ " + mismatch.name() + ": " + change,
+                            NamedTextColor.GREEN);
+                } else {
+                    plugin.sendMessage(sender, "  ! " + mismatch.name() + ": " + change
+                            + " failed (see log)", NamedTextColor.RED);
+                }
+            }
+        }
+
+        if (!report.missing().isEmpty()) {
+            plugin.sendMessage(sender, "Missing worlds (folder gone) — flagged, NOT removed:", NamedTextColor.AQUA);
+            for (String name : report.missing()) {
+                plugin.sendMessage(sender, "  - " + name + "  (use /worldcrud forget " + name
+                        + " to drop it)", NamedTextColor.YELLOW);
+            }
+        }
+    }
+
+    /** {@code /worldcrud forget <name>} — remove a missing world from the registry. */
+    private boolean handleForgetCommand(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) return true;
+
+        if (args.length < 2) {
+            plugin.sendMessage(sender, "Usage: /worldcrud forget <name>", NamedTextColor.YELLOW);
+            plugin.sendMessage(sender, "Removes a MISSING world (registry entry whose folder is gone) "
+                    + "from the registry. It never deletes files.", NamedTextColor.GRAY);
+            return true;
+        }
+
+        String worldName = args[1];
+        WorldManager.ForgetStatus status = worldManager.forgetWorld(worldName);
+        switch (status) {
+            case FORGOTTEN:
+                plugin.sendMessage(sender, "Forgot '" + worldName + "': removed from the registry.",
+                        NamedTextColor.GREEN);
+                break;
+            case NOT_REGISTERED:
+                plugin.sendMessage(sender, "'" + worldName + "' is not in the registry.", NamedTextColor.RED);
+                break;
+            case CORE:
+                plugin.sendMessage(sender, "'" + worldName + "' is a core world and cannot be forgotten.",
+                        NamedTextColor.RED);
+                break;
+            case PRESENT:
+                plugin.sendMessage(sender, "'" + worldName + "' is not missing — its folder still exists. "
+                        + "Use /worldcrud delete " + worldName + " to remove the world itself.",
+                        NamedTextColor.YELLOW);
+                break;
+        }
+        return true;
+    }
+
     private boolean handleInfoCommand(CommandSender sender, String[] args) {
         String worldName;
         
@@ -1037,6 +1200,10 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 .append(Component.text(" - Save a world", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud load <name>", NamedTextColor.YELLOW)
                 .append(Component.text(" - Load a world", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/worldcrud reconnect [name] [type]", NamedTextColor.YELLOW)
+                .append(Component.text(" - Reconcile registry with disk (adopt/correct/surface)", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/worldcrud forget <name>", NamedTextColor.YELLOW)
+                .append(Component.text(" - Drop a missing world from the registry", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud info [name]", NamedTextColor.YELLOW)
                 .append(Component.text(" - Show world info", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/worldcrud list", NamedTextColor.YELLOW)
@@ -1094,7 +1261,7 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
             // Main subcommands
             completions.addAll(Arrays.asList(
                     "create", "delete", "rename", "teleport", "tp", "tpall", "difficulty", "set", "setspawn", "reset", "clear", "save", "load",
-                    "info", "list", "help", "version", "reload", "debug", "border", "sticky", "playerdata"
+                    "reconnect", "forget", "info", "list", "help", "version", "reload", "debug", "border", "sticky", "playerdata"
             ));
         } else if (args.length == 2) {
             String subCommand = args[0].toLowerCase();
@@ -1116,6 +1283,20 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
                 case "set":
                     completions.addAll(worldManager.getWorldList());
                     break;
+                case "reconnect":
+                    // Orphaned folders (to adopt) + missing registry worlds (to see/forget).
+                    // Gated behind admin: the completion runs a disk reconcile, so non-admins must
+                    // not trigger the I/O or be shown world names they cannot act on.
+                    if (sender.hasPermission(ADMIN_PERMISSION)) {
+                        completions.addAll(reconnectableNames());
+                    }
+                    break;
+                case "forget":
+                    // Only missing worlds can be forgotten; admin-gated for the same reason.
+                    if (sender.hasPermission(ADMIN_PERMISSION)) {
+                        completions.addAll(missingWorldNames());
+                    }
+                    break;
                 case "difficulty":
                     completions.addAll(Arrays.asList("peaceful", "easy", "normal", "hard"));
                     break;
@@ -1136,6 +1317,10 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
             String subCommand = args[0].toLowerCase();
             switch (subCommand) {
                 case "create":
+                    completions.addAll(Arrays.asList(WorldTypes.getValidTypes()));
+                    break;
+                case "reconnect":
+                    // Optional type override for a single-world reconnect.
                     completions.addAll(Arrays.asList(WorldTypes.getValidTypes()));
                     break;
                 case "rename":
@@ -1219,5 +1404,23 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         return Bukkit.getOnlinePlayers().stream()
                 .map(Player::getName)
                 .toList();
+    }
+
+    /** Names a reconnect can act on: orphaned folders + missing registry worlds. Never throws. */
+    private List<String> reconnectableNames() {
+        try {
+            return new ArrayList<>(worldManager.scanForReconnect().reconnectableNames());
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    /** Missing registry worlds (folder gone) — the only ones {@code forget} accepts. Never throws. */
+    private List<String> missingWorldNames() {
+        try {
+            return new ArrayList<>(worldManager.scanForReconnect().missing());
+        } catch (RuntimeException e) {
+            return List.of();
+        }
     }
 }
