@@ -95,10 +95,25 @@ Two disposable Legendary stack runs via `scripts/test-stack.sh` (image
 ### Gate 7b — ecosystem matrix — NOT RUN
 - [ ] Out-of-band; no updater manifest change in this branch. Not a release prerequisite.
 
-### Gates 8–12 — release / updater / deploy / handoff — NOT PERFORMED (out of scope this run)
-- [ ] The work is an unpushed local branch. No tag, release, updater edit, or deployment. **Rollback:**
-      the branch is isolated; `main` is untouched. `worlds.yml` is new machine-written state created on
-      first enable; removing the plugin leaves worlds on disk (Paper still owns them).
+### Gate 8 — CI/CD — PASS
+- [x] Standard plugin Actions workflow installed (`.github/workflows/build.yml`, triggers push→main + `v*`).
+- [x] Successful main Actions run recorded before tagging. M1 fast-forwarded to `main`
+      (`f82477a..4641ba3`) and pushed 2026-08-30; the `main` run for `4641ba3` completed
+      `success` (run `33286831846`, 26s) **before** tag `v1.2.0` was created. No tag against a red/in-flight run.
+
+### Gate 9 — Release `v1.2.0` — COMPLETE
+- [x] Semantic version matches POM (`1.2.0`), embedded `plugin.yml`, and the `v1.2.0` tag.
+- [x] Annotated tag `v1.2.0` on verified commit `4641ba3`, pushed; tag Actions run completed `success`
+      (run `33286900001`, 19s). GitHub release published (`draft=false`, `prerelease=false`, by
+      `github-actions[bot]`): https://github.com/carmelosantana/minecraft-worldcrud/releases/tag/v1.2.0
+- [x] Exactly one updater-matching JAR (`worldcrud-1.2.0.jar`) + `SHA256SUMS.txt`; no `original-*` asset.
+- [x] Downloaded assets pass `sha256sum --check` — `worldcrud-1.2.0.jar: OK`.
+
+### Gates 10–12 — updater / deploy / handoff — NOT PERFORMED (out of scope this run)
+- [ ] Updater manifest not edited (gate 10); no deployment (gate 11); handoff (gate 12) not run.
+      **Rollback:** revert `main` to `f82477a` and delete tag/release `v1.2.0` if needed. `worlds.yml`
+      is new machine-written state created on first enable; removing the plugin leaves worlds on disk
+      (Paper still owns them).
 
 ---
 
