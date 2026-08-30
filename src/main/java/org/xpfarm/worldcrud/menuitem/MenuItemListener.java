@@ -16,6 +16,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -66,6 +67,15 @@ public final class MenuItemListener implements Listener {
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
         // Respawn inventory is not settled inside the event; heal one tick later.
+        plugin.getServer().getScheduler().runTask(plugin, () -> giveIfMissing(player));
+    }
+
+    @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        // Give the opener in the new world too, so a player who crosses into the creative world (which
+        // has its own inventory, empty on first visit) still has a way back. Runs one tick later so it
+        // lands after the creative inventory swap on the MONITOR-priority world-change handler.
         plugin.getServer().getScheduler().runTask(plugin, () -> giveIfMissing(player));
     }
 
