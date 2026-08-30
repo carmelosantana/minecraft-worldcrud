@@ -22,6 +22,54 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
 
 ---
 
+## 1.3.1 — creative-world void/fall-death fix (2026-08-30)
+
+- Target version: `1.3.1 (patch)` — bugfix on top of the shipped `1.3.0` (creative world +
+  inventory + native menu).
+- Scope: creative-managed worlds could kill a player who fell into the void — creative players
+  can break the superflat floor's bedrock, and void damage kills even in creative gamemode. Two
+  new `creative-world` config options, both default **on**, enforced in `CreativeWorldListener`:
+  `void-protection` (teleport a player who drops below the world floor back to the creative
+  world's spawn and cancel the VOID damage cause) and `protect-floor` (stop the bedrock floor from
+  being broken in the first place). No other source or config changes.
+- Autonomy: `autonomous` (carried from the header above).
+- Branch: `fix/creative-void-protection-1.3.1`.
+
+### Gate 4 — Compatibility
+- [ ] Not yet recorded — pending the dev-cycle skill pass.
+
+### Gate 5 — External services
+- [ ] Not yet recorded — expected N/A (no network/endpoint code touched).
+
+### Gate 6 — Tests and build
+- [ ] Not yet recorded — pending `mvn clean verify` evidence for this branch.
+
+### Gate 7a — single-plugin runtime verification
+- [ ] Not yet recorded — pending a disposable-stack run exercising void-protection/protect-floor
+      live.
+
+### Gate 7b — ecosystem matrix
+- [ ] Not yet recorded — expected NOT RUN (patch does not touch the updater manifest or the
+      shared Paper/Geyser/Floodgate/ViaVersion baseline).
+
+### Gate 8 — CI/CD
+- [ ] Not yet recorded — pending merge to `main` and a green Actions run.
+
+### Gate 9 — Release `v1.3.1`
+- [ ] Not yet recorded — pending tag/release.
+
+### Gate 10 — Updater
+- [ ] Not yet recorded — expected no manifest edit (WorldCRUD already enrolled, unpinned, follows
+      latest stable).
+
+### Gate 11 — Deployment readiness
+- [ ] Not yet recorded.
+
+### Gate 12 — Handoff
+- [ ] Not yet recorded.
+
+---
+
 ## Integrated release (`1.3.0`) — combined-integration evidence (2026-08-30)
 
 Milestones 2 and 4 — divergent siblings off M1, each having independently bumped to `1.3.0` — were

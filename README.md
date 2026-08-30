@@ -16,6 +16,10 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 - Calm builder defaults: peaceful (no hostile mobs), no PvP, no explosions or fire spread, always
   day and clear weather
 - Opts out of sticky-logout (a player who logs out in creative returns to the main world)
+- Protects players from void death and bedrock-floor breaking: `void-protection` (default: true)
+  rescues anyone who falls below the world floor by teleporting them back to spawn and cancels the
+  fall's void damage; `protect-floor` (default: true) stops the bedrock floor from being broken in
+  the first place — both configurable per the `creative-world` section in `config.yml`
 
 ### 🧭 Native World-Jump Menu
 - Jump world to world without commands — a Bedrock-first menu (Cumulus form for Bedrock/Geyser

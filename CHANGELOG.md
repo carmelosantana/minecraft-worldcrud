@@ -2,6 +2,17 @@
 
 All notable changes to WorldCRUD are documented here.
 
+## 1.3.1 - 2026-08-30
+
+### Fixed
+
+- Creative-world players falling into the void (past the superflat floor, which creative players
+  can break) no longer die. Two new `creative-world` config options, both default **on** and
+  applying to any creative-managed world: `void-protection` rescues a player who drops below the
+  world floor by teleporting them back to the creative world's spawn and cancels the VOID damage
+  that would otherwise kill them even in creative; `protect-floor` stops players from breaking the
+  bedrock floor in the first place. Enforced in `CreativeWorldListener`.
+
 ## 1.3.0 - 2026-08-30
 
 Two milestones integrated on top of the Milestone 1 registry (1.2.0): **Milestone 2** —
