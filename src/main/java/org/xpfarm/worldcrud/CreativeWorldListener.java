@@ -66,16 +66,16 @@ public final class CreativeWorldListener implements Listener {
             return;
         }
         World world = to.getWorld();
-        if (world == null || !isCreative(world)) {
+        if (world == null || !VoidProtection.belowSafeThreshold(to.getY(), world.getMinHeight())) {
+            return; // common case: above the floor — no config parse at all
+        }
+        CreativeWorldService.CreativeSettings settings = creativeWorldService.settings();
+        if (!CreativeWorldService.isCreativeWorld(world.getName(), settings) || !settings.voidProtection()) {
             return;
         }
-        if (!creativeWorldService.settings().voidProtection()) {
-            return;
-        }
-        if (VoidProtection.belowSafeThreshold(to.getY(), world.getMinHeight())) {
-            event.getPlayer().teleport(safeSpawn(world));
-            event.getPlayer().setFallDistance(0f);
-        }
+        Player player = event.getPlayer();
+        player.teleport(safeSpawn(world));
+        player.setFallDistance(0f);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -83,27 +83,24 @@ public final class CreativeWorldListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
+        if (event.getCause() != EntityDamageEvent.DamageCause.VOID) {
+            return;
+        }
         World world = player.getWorld();
-        if (!isCreative(world)) {
+        CreativeWorldService.CreativeSettings settings = creativeWorldService.settings();
+        if (world == null || !CreativeWorldService.isCreativeWorld(world.getName(), settings) || !settings.voidProtection()) {
             return;
         }
-        if (!creativeWorldService.settings().voidProtection()) {
-            return;
-        }
-        if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
-            event.setCancelled(true);
-            player.teleport(safeSpawn(world));
-            player.setFallDistance(0f);
-        }
+        event.setCancelled(true);
+        player.teleport(safeSpawn(world));
+        player.setFallDistance(0f);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
         World world = event.getBlock().getWorld();
-        if (!isCreative(world)) {
-            return;
-        }
-        if (!creativeWorldService.settings().protectFloor()) {
+        CreativeWorldService.CreativeSettings settings = creativeWorldService.settings();
+        if (world == null || !CreativeWorldService.isCreativeWorld(world.getName(), settings) || !settings.protectFloor()) {
             return;
         }
         if (VoidProtection.isProtectedFloor(event.getBlock().getType())) {
