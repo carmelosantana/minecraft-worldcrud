@@ -22,6 +22,76 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
 
 ---
 
+## Integrated release (`1.3.0`) — combined-integration evidence (2026-08-30)
+
+Milestones 2 and 4 — divergent siblings off M1, each having independently bumped to `1.3.0` — were
+integrated onto one release branch off `main` and reconciled into a single coherent `1.3.0`. M1's
+`1.2.0` is already shipped (annotated tag `v1.2.0` on origin at `4641ba3`), so the combined M2+M4
+release is correctly `≥ 1.3.0`; `1.3.0` was chosen (both siblings' own target) and `pom.xml`, README,
+and CHANGELOG were made to agree. Merge order: M1 (already the branch base) → M2 (clean) → M4.
+
+**Merge conflicts resolved (3):**
+- `WorldCRUDCommand.java` tab-complete list → union of M1 subcommands + M2 `reconnect`/`forget` + M4 `menu`.
+- `CHANGELOG.md` → one unified `[1.3.0]` section covering M2 + M4; historical `[1.2.0]` (M1, shipped) kept.
+- **Semantic (not textual) break:** the auto-merge kept M2's added `WorldManager.generatorFor(...)` while
+  applying M4's deletion of the `SKYBLOCK_GENERATOR` constant (M4 centralized generator ids into the new
+  `WorldGenerators` registry to add FLAT). Fixed by delegating `generatorFor` → `WorldGenerators.idFor`,
+  which correctly handles SKYBLOCK_CLASSIC **and** FLAT during reconnect/adopt. Caught by `mvn verify`.
+
+### Gate 6 — combined tests and build — PASS
+- [x] `mvn clean verify` (Java 25, Paper 26.1.2): **100 tests, 0 failures, 0 errors, 0 skipped**, 17 test
+      classes spanning all three milestones (M1 WorldFolders/Registry/Entry/Logout/ParseDifficulty/
+      PlayerLookup; M2 WorldMarker/WorldReconciler/WorldManager; M4 Creative/Menu/MenuConfig/MenuItem/
+      ChestRenderer/Inventory/PluginDescriptor/WorldTypes). Shaded `worldcrud-1.3.0.jar` built; `WorldTypes`
+      = `NORMAL, SKYBLOCK_CLASSIC, FLAT`; Floodgate + Cumulus `provided` (never shaded).
+- [x] Whole-branch integration review (opus, adversarial) → **READY TO MERGE**; no further merge-seam
+      bugs; no blocking correctness/security/concurrency defects. Two **Minor** notes deferred (pre-existing
+      M4, out of scope for an integration-only pass): a synchronous `inventories.yml` write on every ordinary
+      join, and `MenuService.select` not re-checking `worldcrud.menu` at activation.
+
+### Gate 7a — combined single-plugin runtime verification — PASS (all three milestones coexist)
+Disposable Legendary stack via `scripts/test-stack.sh` (image
+`05jchambers/legendary-minecraft-geyser-floodgate:latest`), Paper `Done (14.780s)!`, Java port answered a
+real handshake (`Paper 26.1.2 | protocol 775`, `0/20`), RCON `plugins` listed all four **green**: floodgate,
+Geyser-Spigot, ViaVersion, WorldCRUD `1.3.0`. **Zero WorldCRUD SEVERE/exceptions across both boots.**
+
+- [x] `onEnable`: `World registry ready: 3 registered, 3 adopted, 0 auto-loaded, 0 missing`, then
+      `Creating shared creative world 'creative' (superflat)`, then `enabled successfully`.
+- [x] **M4 creative world genuine superflat, verified block-by-block** (RCON `execute if block` into
+      `minecraft:creative`): bedrock @ y=-64, dirt @ -63/-62, grass_block @ -61, **air** @ -60/-55/0/60,
+      and stone @ -61 → **Test failed** (no vanilla stone leak — M4's generation-noise fix holds in the
+      integration). `info creative` → Type `FLAT`, spawn `0.0, -60.0, 0.0`.
+- [x] **M1 restart survival + auto-load.** Created `testpersist` (NORMAL, border 500), `ghosttest`
+      (NORMAL), `flattest` (FLAT); `create voidtest VOID` rejected (`Valid types: NORMAL, SKYBLOCK_CLASSIC,
+      FLAT`). Restarted Paper against the same volume: `World registry ready: 7 registered, 0 adopted, 3
+      auto-loaded, 1 missing`; `list` showed testpersist/flattest/creative survived; `info testpersist` →
+      `World Border: 500 blocks radius` persisted; creative **not** re-created (auto-loaded) and still
+      superflat post-restart (grass @ -61, air @ -60). Worlds resolve under the Paper dimension layout
+      `world/dimensions/minecraft/<name>` via M1's `WorldFolders`.
+- [x] **M2 reconnect/forget.** `ghosttest`'s folder was deleted offline before restart; post-restart
+      `reconnect` → `Missing worlds (folder gone) — flagged, NOT removed: ghosttest`; `forget ghosttest` →
+      `Forgot 'ghosttest': removed from the registry`; `list` confirmed it gone. Baseline `reconnect` on a
+      clean registry → `Registry and disk are in sync`. Core guard: `forget world` → refused.
+- [x] **M4 menu gating.** `worldcrud menu` from console → `Only a player can open the world menu.`
+- [x] Stack torn down (`down`), slot lease released, no containers left.
+- [ ] **Not exercised (gate-7a limits, deliberately unchecked):** live gamemode/inventory swap on a real
+      player join/world-change, anti-dupe survival-restore on quit-in-creative, the menu-opener item
+      give/right-click-open, and Bedrock Cumulus form rendering — all need a real client join (no client
+      attaches to the headless stack). The pure logic is unit-tested; the live surfaces are **gate-12
+      play-test obligations** for the team on `play.xpfarm.org`.
+
+### Gate 7b — ecosystem matrix — NOT RUN (out-of-band, not a release prerequisite)
+- Integration adds Floodgate/Cumulus as `provided` soft deps and bumps `1.2.0`→`1.3.0`; it does **not**
+  change the updater manifest destination/regex nor the shared Paper/Geyser/Floodgate/ViaVersion baseline,
+  so no matrix trigger fired. Left for the next out-of-band matrix pass.
+
+### Gates 8–12 — release / updater / deploy / handoff — PENDING operator confirmation
+- Local evidence complete (green `mvn verify`, inspected shaded JAR, gate-7a runtime). The outward-facing
+  steps (push/merge to `main`, verify main CI, tag `v1.3.0`, publish release, updater enrollment) await
+  explicit operator go-ahead per the run's confirmation-before-irreversible-action instruction.
+
+---
+
 ## Milestone 2 (`1.3.0`) — dev-cycle evidence (2026-08-29)
 
 Built to the decided overhaul spec (`.scratch/worldcrud-overhaul/` issue #05; CONTEXT.md glossary for
