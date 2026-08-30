@@ -29,6 +29,16 @@ small commits. Branch `claude/worldcrud-m4-creative-menu` off M1's branch
 `claude/practical-hugle-3756f1` (M4 is independent of M2; both build on M1). **Not pushed, not
 tagged, not released** (out of scope this run).
 
+**Whole-branch opus review:** confirmed the Geyser/Floodgate isolation (only `FloodgateBridge` +
+`BedrockFormRenderer` import `org.geysermc.*`, both guarded; both deps `provided`/unshaded), the FLAT
+generator, command gating after removing the command-level permission, and `buildEntries` purity. It
+surfaced one **BLOCKER** — the anti-dupe guarantee relied on an in-memory profile flag, so a
+`/reload`-then-logout or a crash-rejoin could leak creative items into survival — which was **fixed**
+by persisting the active-profile marker write-through in `inventories.yml` and making join
+reconciliation marker-aware via the pure, unit-tested `WorldInventoryService.reconcileJoin` (never
+captures creative content as survival). Two lesser findings (skip per-world permission registration
+for dim children; cancel `InventoryDragEvent` as defense-in-depth) were also applied.
+
 **What M4 delivered:** (A) a shared superflat creative world — a real `FLAT` generator/type restored
 to `WorldTypes` (canonical set now NORMAL, SKYBLOCK_CLASSIC, FLAT), a `WorldGenerators` seam that
 reattaches skyblock/flat generators from the M1 registry, `CreativeWorldService` (auto-create +
@@ -61,9 +71,10 @@ a compass menu-opener item (`menuitem/`, kid-safe), and a `/worldcrud menu` comm
 - [x] None. No network/endpoint code added (Floodgate/Cumulus are local server APIs, form rendering only).
 
 ### Gate 6 — Tests and build — PASS
-- [x] `mvn --batch-mode --no-transfer-progress clean verify` → **BUILD SUCCESS, 90 tests, 0
+- [x] `mvn --batch-mode --no-transfer-progress clean verify` → **BUILD SUCCESS, 92 tests, 0
       failures/errors/skipped** (up from 70). New pure-logic suites (TDD, red-first): `WorldTypesTest`
-      updated for FLAT; `WorldInventoryServiceTest` (gamemode parse); `CreativeWorldSettingsTest`
+      updated for FLAT; `WorldInventoryServiceTest` (gamemode parse + the `reconcileJoin` anti-dupe
+      decision from the review fix); `CreativeWorldSettingsTest`
       (creative config parse + isCreativeWorld); `menu/MenuConfigTest` (menu config + item spec + slot
       clamp); `MenuServiceTest` (dim exclusion, permission/visibility/loaded filters, order, icon
       resolution, per-world permission); `render/ChestMenuRendererTest` (pagination arithmetic);
