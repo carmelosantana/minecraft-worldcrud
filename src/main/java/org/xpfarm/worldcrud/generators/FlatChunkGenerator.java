@@ -62,7 +62,11 @@ public final class FlatChunkGenerator extends ChunkGenerator {
 
     @Override
     public boolean shouldGenerateNoise() {
-        return true;
+        // MUST be false: when true, Paper runs vanilla noise (a full stone column to sea level)
+        // *in addition* to this generator, and our four bottom layers only overwrite its floor —
+        // leaving vanilla stone standing above the grass cap. False disables vanilla noise so the
+        // chunk is exactly the flat layers placed in generateNoise, with pure air above.
+        return false;
     }
 
     @Override
