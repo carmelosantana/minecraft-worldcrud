@@ -134,7 +134,7 @@ The size parameter represents the radius in blocks from the center. For example:
 
 ## Installation
 
-1. Download the latest `worldcrud-1.2.0.jar` from the releases
+1. Download the latest `worldcrud-1.3.0.jar` from the releases
 2. Place the JAR file in your server's `plugins` folder
 3. Restart your server
 4. The plugin will create a default configuration file

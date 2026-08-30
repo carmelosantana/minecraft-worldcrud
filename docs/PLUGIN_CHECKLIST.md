@@ -6,7 +6,7 @@ Leave an unchecked box with a short explanation when a gate is not complete; do 
 - Slug: `worldcrud`
 - Repository: `worldcrud` (local; remote not verified during this change)
 - Owner: `Carmelo Santana`
-- Target version: `1.3.0` (minor — Milestone 4: creative world + native world-jump menu; builds on M1's `1.2.0`)
+- Target version: `1.3.0` (minor — Milestone 2 reconnect/forget **and** Milestone 4 creative world + native world-jump menu, integrated together; builds on M1's `1.2.0`)
 - Paper version: `26.1.2 build 74`
 - Java version: `25`
 - Updater destination: `worldcrud.jar` (not verified against the manifest during this change)
@@ -17,7 +17,8 @@ Leave an unchecked box with a short explanation when a gate is not complete; do 
 Maven `artifactId`: `worldcrud`. `plugin.yml` name: `WorldCRUD`. Releasable JAR: `worldcrud-<version>.jar`.
 
 The `1.1.2` sections below are the prior patch's record and are left intact as history. The `1.2.0`
-Milestone 1 and `1.3.0` Milestone 2 evidence are recorded immediately below (newest first).
+Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded immediately below
+(newest first); the combined-integration evidence for the shipped `1.3.0` is at the top.
 
 ---
 
