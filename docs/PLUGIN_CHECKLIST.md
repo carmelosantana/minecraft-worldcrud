@@ -85,10 +85,87 @@ Geyser-Spigot, ViaVersion, WorldCRUD `1.3.0`. **Zero WorldCRUD SEVERE/exceptions
   change the updater manifest destination/regex nor the shared Paper/Geyser/Floodgate/ViaVersion baseline,
   so no matrix trigger fired. Left for the next out-of-band matrix pass.
 
-### Gates 8–12 — release / updater / deploy / handoff — PENDING operator confirmation
-- Local evidence complete (green `mvn verify`, inspected shaded JAR, gate-7a runtime). The outward-facing
-  steps (push/merge to `main`, verify main CI, tag `v1.3.0`, publish release, updater enrollment) await
-  explicit operator go-ahead per the run's confirmation-before-irreversible-action instruction.
+### Gate 8 — CI/CD — PASS
+- [x] Integration branch fast-forwarded onto `main` (`c807a22`→`788e3d6`, operator-approved). The
+      `main`-branch Actions run for `788e3d6` completed `success` (run `33313808798`) **before** tag
+      `v1.3.0` was created — no tag against a red/in-flight run.
+
+### Gate 9 — Release `v1.3.0` — COMPLETE
+- [x] Semantic version matches POM (`1.3.0`), embedded `plugin.yml`, and the `v1.3.0` tag.
+- [x] Annotated tag `v1.3.0` on verified commit `788e3d6`, pushed; tag Actions run `33313850865` completed
+      `success`. GitHub release published `draft=false`, `prerelease=false` (`github-actions[bot]`):
+      https://github.com/carmelosantana/minecraft-worldcrud/releases/tag/v1.3.0
+- [x] Exactly one updater-matching JAR (`worldcrud-1.3.0.jar`) + `SHA256SUMS.txt`; no `original-*` asset.
+- [x] Downloaded assets pass `sha256sum --check` — `worldcrud-1.3.0.jar: OK`.
+- [x] `CURRENT_STATE.md` § Active Plugin Releases release cell updated to `v1.3.0` (local handbook).
+      **Rollback:** delete tag/release `v1.3.0` and re-point `main` to `c807a22` (v1.2.0) if needed;
+      `worlds.yml`/`inventories.yml` are additive (new fields ignored by 1.2.0), no destructive migration.
+
+### Gate 10 — Updater — PASS (no manifest change needed)
+- [x] WorldCRUD already enrolled in `carmelosantana/minecraft-plugin-updater` `plugins.json`:
+      `repo: carmelosantana/minecraft-worldcrud`, `destination: worldcrud.jar`, anchored
+      `asset_regex: ^worldcrud-[0-9].*\.jar$` (selects `worldcrud-1.3.0.jar`, excludes `original-*`),
+      `legacy_globs: [worldcrud-[0-9]*.jar]`, unpinned → follows latest stable. Version bump needs **no
+      manifest edit**, so no commit to the updater repo this pass.
+- [x] `python3 -m json.tool plugins.json` OK; updater unit suite `11 tests OK`.
+- [x] Disposable-sandbox verification (state-file + backup-dir also sandboxed; never `/minecraft`):
+      dry-run → `WorldCRUD: would install v1.3.0`; real install → `installed v1.3.0; archived legacy JARs:
+      worldcrud-1.2.0.jar`; installed `worldcrud.jar` sha256 **matched the release asset exactly**; repeat
+      run → `already current (v1.3.0)` (no-op); legacy 1.2.0 JAR moved to backups. Sandbox discarded.
+- [x] Endpoint/download/checksum-failure fail-open behavior covered by the updater's own unit tests.
+- Matrix (7b) not re-triggered: the manifest did not change; recommendation deferred to the next
+  out-of-band pass.
+
+### Gate 11 — Deployment readiness — ENROLLED & READY FOR PICKUP (not deployed)
+- [x] Release `v1.3.0` sound (gate 9); manifest entry live on `carmelosantana/minecraft-plugin-updater`
+      `origin/main` (updater checkout clean and level with `origin/main`), anchored regex, unpinned →
+      resolves latest stable `v1.3.0`; gate 10 complete; status `active`.
+- [ ] **Deployed to production:** not confirmed — no operator evidence relayed. Deployment is updater
+      pickup on the production server's next recreation, outside this toolkit. Enrolled ≠ deployed.
+
+### Gate 12 — Handoff — RECORDED (handbook commit blocked by concurrent work — see note)
+
+Four states for WorldCRUD `1.3.0`, kept distinct:
+- **Source:** `carmelosantana/minecraft-worldcrud`, `main` at `788e3d6` (integration of M1→M2→M4 off
+  `main`; worktree clean). Local `main` ref in the primary checkout was stale at `1.1.2`; `origin/main`
+  now `788e3d6`.
+- **Published:** annotated tag `v1.3.0` on `788e3d6`; main-branch run `33313808798` and tag run
+  `33313850865` both `completed/success`; GitHub release `v1.3.0` stable/non-draft with exactly
+  `worldcrud-1.3.0.jar` + `SHA256SUMS.txt` (no `original-*`), `sha256sum --check` = `OK`.
+- **Updater:** `plugins.json` entry live on `carmelosantana/minecraft-plugin-updater` `origin/main`,
+  `destination: worldcrud.jar`, anchored regex, `enabled` (default), **no pin** → resolves latest stable
+  `v1.3.0`. No manifest edit this pass (bump needs none). Sandbox dry-run/install/no-op/legacy-archival all
+  verified; installed JAR sha256 matched the release asset.
+- **Deployed:** **unknown to this toolkit.** No operator evidence relayed. Deployment is updater pickup on
+  the production server's next recreation, outside this toolkit's visibility. Enrolled ≠ deployed.
+
+**Client play-test obligation** (deferred from gate 7a — no client attaches to the headless stack; owner
+**Carmelo Santana**, target on next `play.xpfarm.org` session): the live **gamemode + inventory swap** on a
+real join/world-change into `creative`; the **anti-dupe survival-restore** on quit-while-in-creative; the
+**menu-opener compass** give + right-click-to-open; and **Bedrock Cumulus form rendering** of the world-jump
+menu for a Geyser/Bedrock client. The pure logic behind each is unit-tested (100 tests) and the headless
+runtime is green; only the rendered/live-join surfaces remain.
+
+**Known limitations / follow-up** (owner **Carmelo Santana**): two Minor review findings deferred as
+out-of-scope for an integration-only pass — a synchronous `inventories.yml` write on every ordinary join
+(`PlayerEventListener`→`WorldInventoryService.setCurrentProfile`), and `MenuService.select` not re-checking
+`worldcrud.menu` at activation. Neither is a release blocker; both are pre-existing M4 behavior.
+
+**Migration / rollback.** `worlds.yml`/`inventories.yml` changes are additive (1.2.0 ignores unknown
+fields); no destructive migration. Rollback: delete release+tag `v1.3.0` and re-point `main`/updater to
+`v1.2.0` (`4641ba3`); rollback takes effect on the production server's next recreation, outside this toolkit.
+
+**7b ecosystem matrix:** not run this pass (no updater-manifest change, no stack-baseline bump); remains
+out-of-band and was not a release prerequisite.
+
+> **Handbook commit BLOCKED (reported, not resolved).** `xpfarm-plugin-toolkit/CURRENT_STATE.md` was already
+> dirty with **another session's uncommitted work** before this pass (new release rows for Flashlight, TNT
+> Library, Tuesday Twister; a WIP `bin/xpfarm-test-stack` GitHub-token change; an unpushed `b944e0d` "The Box"
+> handoff commit). Per the handoff skill's concurrency rule, this pass did **not** fold that work into a
+> commit. The WorldCRUD release row was updated to `v1.3.0` in the working tree; committing the handbook and
+> recording the full four-state/play-test prose there awaits human reconciliation of the concurrent edits.
+> (The toolkit repo also has a configured remote, contra the suite's "local-only" assumption — it was **not**
+> pushed either way.)
 
 ---
 
