@@ -11,7 +11,7 @@ Leave an unchecked box with a short explanation when a gate is not complete; do 
 - Java version: `25`
 - Updater destination: `worldcrud.jar` (not verified against the manifest during this change)
 - External services: `none`
-- Status: `active`
+- Status: `experimental` (reclassified from `active` on 2026-09-01 for the player-owned-skyblock beta cycle — v1.4.0 ships as a GitHub prerelease, updater unpinned + `allow_prerelease:true`; promote back to `active` once live skyblock spawn + gameplay is confirmed on play.xpfarm.org)
 - Autonomy: `autonomous`
 
 Maven `artifactId`: `worldcrud`. `plugin.yml` name: `WorldCRUD`. Releasable JAR: `worldcrud-<version>.jar`.
@@ -122,6 +122,28 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
   beaches read `beach` correctly** and water reads `warm_ocean`, so aquatic spawning intent holds.
 - **Event/item firing** (e.g. whether a placed turtle egg hatches) awaits the RCON test-harness
   plugin; `rcon` proves the world/blocks, not downstream event behavior.
+- **⚠️ Spawn-on-client is the top gate-12 watch item.** A live server test (pre-v1.4.0, old generator)
+  had a player "start inside something, no items, couldn't see" — i.e. spawned embedded in blocks.
+  v1.4.0 sets spawn `0,102,0` and the shape is RCON-verified, but no client actually joined, so
+  real-client spawn safety is unproven. Confirm on the first live join that the player spawns in open
+  air on the primary islet, not inside/under terrain.
+
+### Gate 8 — CI/CD
+- [x] Main-branch Actions run `33507182121` = **completed / success** on `bcb872c` — recorded before
+      tagging (gate: never tag a red/in-flight commit).
+
+### Gate 9 — Release `v1.4.0` (experimental — GitHub prerelease)
+- [x] Version `1.4.0` matches `pom.xml`, embedded `plugin.yml` (`version: '1.4.0'`), and the tag.
+- [x] Annotated tag `v1.4.0` on verified commit `bcb872c`; tag Actions run `33507329884` =
+      **completed / success**.
+- [x] Release published: `v1.4.0`, draft=false, **prerelease=true** (flagged experimental via
+      `gh release edit --prerelease`). Assets: exactly `worldcrud-1.4.0.jar` + `SHA256SUMS.txt`; no
+      `original-*`.
+- [x] Downloaded assets pass `sha256sum --check` → `worldcrud-1.4.0.jar: OK`.
+- [x] `CURRENT_STATE.md` § Active Plugin Releases release cell set to `v1.4.0 (pre-release)` in the
+      working tree (local handbook; **left uncommitted** per the recorded concurrency gotcha — other
+      sessions carry uncommitted rows there).
+- Release URL: https://github.com/carmelosantana/minecraft-worldcrud/releases/tag/v1.4.0
 
 ---
 
