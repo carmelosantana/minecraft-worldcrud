@@ -11,7 +11,7 @@ Leave an unchecked box with a short explanation when a gate is not complete; do 
 - Java version: `25`
 - Updater destination: `worldcrud.jar` (not verified against the manifest during this change)
 - External services: `none`
-- Status: `experimental` (reclassified from `active` on 2026-09-01 for the player-owned-skyblock beta cycle — v1.4.0 ships as a GitHub prerelease, updater unpinned + `allow_prerelease:true`; promote back to `active` once live skyblock spawn + gameplay is confirmed on play.xpfarm.org)
+- Status: `experimental` (reclassified from `active` on 2026-09-01 — player-owned-skyblock is a new beta feature under live testing. Released **normally like every other plugin** per owner direction: v1.4.0 is a non-prerelease GitHub release, updater entry plain + unpinned. `experimental` is a maturity label only, not a release mechanism. Promote back to `active` once live skyblock spawn + gameplay is confirmed on play.xpfarm.org)
 - Autonomy: `autonomous`
 
 Maven `artifactId`: `worldcrud`. `plugin.yml` name: `WorldCRUD`. Releasable JAR: `worldcrud-<version>.jar`.
@@ -132,18 +132,35 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
 - [x] Main-branch Actions run `33507182121` = **completed / success** on `bcb872c` — recorded before
       tagging (gate: never tag a red/in-flight commit).
 
-### Gate 9 — Release `v1.4.0` (experimental — GitHub prerelease)
+### Gate 9 — Release `v1.4.0`
 - [x] Version `1.4.0` matches `pom.xml`, embedded `plugin.yml` (`version: '1.4.0'`), and the tag.
 - [x] Annotated tag `v1.4.0` on verified commit `bcb872c`; tag Actions run `33507329884` =
       **completed / success**.
-- [x] Release published: `v1.4.0`, draft=false, **prerelease=true** (flagged experimental via
-      `gh release edit --prerelease`). Assets: exactly `worldcrud-1.4.0.jar` + `SHA256SUMS.txt`; no
-      `original-*`.
+- [x] Release published: `v1.4.0`, draft=false, **prerelease=false** (marked `--latest`). Assets:
+      exactly `worldcrud-1.4.0.jar` + `SHA256SUMS.txt`; no `original-*`.
 - [x] Downloaded assets pass `sha256sum --check` → `worldcrud-1.4.0.jar: OK`.
-- [x] `CURRENT_STATE.md` § Active Plugin Releases release cell set to `v1.4.0 (pre-release)` in the
-      working tree (local handbook; **left uncommitted** per the recorded concurrency gotcha — other
-      sessions carry uncommitted rows there).
+- [x] `CURRENT_STATE.md` § Active Plugin Releases release cell set to `v1.4.0` in the working tree
+      (local handbook; **left uncommitted** per the recorded concurrency gotcha — other sessions carry
+      uncommitted rows there).
 - Release URL: https://github.com/carmelosantana/minecraft-worldcrud/releases/tag/v1.4.0
+- **Release-mechanics note (owner direction 2026-09-01):** shipped as a **normal release like every
+  other plugin** — no beta channel. (v1.4.0 was briefly flagged prerelease during enrollment, then the
+  owner directed "release them both like normal, don't pin, just get them online"; the release was
+  reverted to non-prerelease and the manifest entry left plain/unpinned. `experimental` remains only a
+  maturity **classification**, not a release/updater mechanism.)
+
+### Gate 10 — Updater
+- [x] `WorldCRUD` manifest entry in `carmelosantana/minecraft-plugin-updater` is a plain, **unpinned**
+      entry (repo, `worldcrud.jar` destination, anchored `^worldcrud-[0-9].*\.jar$` regex, legacy
+      globs) — identical shape to every other active plugin; no `pin`/`allow_prerelease`.
+- [x] `python3 -m json.tool` valid; `python3 -m unittest discover -s tests` → 11 passed (covers
+      install/no-op/backup/legacy-archival/checksum logic).
+- [x] Disposable-dir dry-run resolves the normal `/latest`: `WorldCRUD: would install v1.4.0`
+      (before normalization it wrongly resolved v1.3.2 — proof the plain-entry fix works).
+- [x] Manifest committed + pushed: `carmelosantana/minecraft-plugin-updater@36c6c33`.
+- Note: full sandbox no-op/legacy-archival dance not separately run (proportional — this change
+      *removes* manifest complexity to match other entries; the unit suite covers those paths).
+- 7b full-roster matrix recommended (manifest changed) but out-of-band — not a release prerequisite.
 
 ---
 
