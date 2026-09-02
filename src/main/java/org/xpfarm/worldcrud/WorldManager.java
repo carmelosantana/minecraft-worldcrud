@@ -536,7 +536,7 @@ public class WorldManager {
         Difficulty difficulty = snapshot != null ? snapshot.getDifficulty() : null;
         boolean autoLoad = snapshot != null ? snapshot.isAutoLoad() : true;
         World.Environment environment = snapshot != null ? snapshot.getEnvironment() : world.getEnvironment();
-        String generatorId = snapshot != null ? snapshot.getGenerator() : null;
+        String generatorId = snapshot != null ? snapshot.getGenerator() : WorldGenerators.idFor(worldType);
 
         // --- Synchronous main-thread section: teleport out + unload. Timed for a stall warning.
         long start = System.currentTimeMillis();
