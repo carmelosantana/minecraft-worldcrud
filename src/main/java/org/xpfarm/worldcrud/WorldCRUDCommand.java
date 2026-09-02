@@ -14,6 +14,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.xpfarm.worldcrud.generators.WorldGenerators;
 
 import java.util.*;
 
@@ -134,18 +135,21 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         // Explicit valid | invalid | ABSENT distinction per the decided spec:
         //   - absent type arg (name only)      -> default to NORMAL,
         //   - present but unrecognized type     -> reject loudly, create nothing,
-        //   - valid type                        -> use it.
+        //   - valid type                        -> use it (optionally with a `:param`, e.g. a
+        //                                          MANDELBROT preset/seed via `mandelbrot:spiral`).
         WorldTypes worldType;
+        String generatorParam = "";
         if (args.length == 2) {
             worldType = WorldTypes.NORMAL;
         } else {
-            Optional<WorldTypes> parsedType = WorldTypes.parse(args[2]);
-            if (parsedType.isEmpty()) {
+            Optional<WorldTypes.CreateArg> parsedArg = WorldTypes.parseCreateArg(args[2]);
+            if (parsedArg.isEmpty()) {
                 plugin.sendMessage(sender, "Unknown world type: " + args[2], NamedTextColor.RED);
                 plugin.sendMessage(sender, "Valid types: " + String.join(", ", WorldTypes.getValidTypes()), NamedTextColor.RED);
                 return true;
             }
-            worldType = parsedType.get();
+            worldType = parsedArg.get().type();
+            generatorParam = parsedArg.get().param();
         }
 
         int borderSize = -1;
@@ -162,7 +166,8 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
             }
         }
         
-        if (worldManager.createWorld(worldName, worldType, borderSize)) {
+        String generatorId = WorldGenerators.idFor(worldType, generatorParam);
+        if (worldManager.createWorld(worldName, worldType, generatorId, borderSize)) {
             String message = "Successfully created world: " + worldName + " (" + worldType + ")";
             if (borderSize > 0) {
                 message += " with border radius: " + borderSize + " blocks";
@@ -1344,6 +1349,12 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
             switch (subCommand) {
                 case "create":
                     completions.addAll(Arrays.asList(WorldTypes.getValidTypes()));
+                    // Also offer the MANDELBROT preset forms (Bedrock/Geyser gets no live
+                    // tab-completion, but the plain `mandelbrot:<preset>` string arg is still
+                    // fully typeable by hand).
+                    completions.addAll(Arrays.asList(
+                            "mandelbrot:classic", "mandelbrot:spiral",
+                            "mandelbrot:seahorse", "mandelbrot:elephant"));
                     break;
                 case "reconnect":
                     // Optional type override for a single-world reconnect.

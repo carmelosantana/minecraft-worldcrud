@@ -11,6 +11,7 @@ package org.xpfarm.worldcrud.generators;
 
 import org.bukkit.WorldCreator;
 import org.xpfarm.worldcrud.WorldTypes;
+import org.xpfarm.worldcrud.generators.mandelbrot.MandelbrotChunkGenerator;
 
 /**
  * Single source of truth for the persisted generator ids and for reattaching the matching custom
@@ -33,6 +34,9 @@ public final class WorldGenerators {
     /** Generator id persisted for aquatic-lagoon twin-islet skyblock worlds. */
     public static final String SKYBLOCK_ISLAND = "SKYBLOCK_ISLAND";
 
+    /** Generator id persisted for Mandelbrot-fractal geode worlds (bare id = classic preset). */
+    public static final String MANDELBROT = "MANDELBROT";
+
     private WorldGenerators() {
     }
 
@@ -48,20 +52,56 @@ public final class WorldGenerators {
             case SKYBLOCK_CLASSIC -> SKYBLOCK_CLASSIC;
             case FLAT -> FLAT;
             case SKYBLOCK_ISLAND -> SKYBLOCK_ISLAND;
+            case MANDELBROT -> MANDELBROT;
             case NORMAL -> null;
         };
+    }
+
+    /**
+     * Param-aware overload: for {@link WorldTypes#MANDELBROT} with a non-blank {@code param}, the
+     * persisted id carries the preset/seed as {@code MANDELBROT:<param>} (trimmed); every other
+     * case (blank/null param, or a non-MANDELBROT type) is identical to {@link #idFor(WorldTypes)}.
+     * Pure and server-free.
+     */
+    public static String idFor(WorldTypes type, String param) {
+        if (type == WorldTypes.MANDELBROT && param != null && !param.isBlank()) {
+            return MANDELBROT + ":" + param.trim();
+        }
+        return idFor(type);
+    }
+
+    /**
+     * A persisted generator id split on its first {@code :} into the registry head and the
+     * (possibly empty) trailing param, e.g. {@code MANDELBROT:seahorse} -> {@code (MANDELBROT,
+     * "seahorse")}. An id with no colon (every non-MANDELBROT id today) splits to itself and an
+     * empty param. Pure and server-free — shared by {@link #attach} and its unit test so the two
+     * can never drift.
+     */
+    public record SplitId(String head, String param) {
+    }
+
+    static SplitId splitId(String generatorId) {
+        int i = generatorId.indexOf(':');
+        String head = i < 0 ? generatorId : generatorId.substring(0, i);
+        String param = i < 0 ? "" : generatorId.substring(i + 1);
+        return new SplitId(head, param);
     }
 
     /**
      * Attach the custom generator identified by {@code generatorId} to {@code creator}, if any. A
      * {@code null}/unknown id is a no-op (plain vanilla terrain). Custom generators also disable
      * vanilla structure generation, matching how the worlds were originally created.
+     *
+     * <p>{@code generatorId} is split on its first {@code :} so a MANDELBROT id carries its
+     * preset/seed (e.g. {@code MANDELBROT:seahorse}); the other ids contain no colon, so the split
+     * is identity for them and this is behavior-neutral.
      */
     public static void attach(WorldCreator creator, String generatorId) {
         if (generatorId == null) {
             return;
         }
-        switch (generatorId) {
+        SplitId split = splitId(generatorId);
+        switch (split.head()) {
             case SKYBLOCK_CLASSIC -> {
                 creator.generator(new ClassicSkyblockGenerator());
                 creator.generateStructures(false);
@@ -72,6 +112,10 @@ public final class WorldGenerators {
             }
             case SKYBLOCK_ISLAND -> {
                 creator.generator(new IslandSkyblockGenerator());
+                creator.generateStructures(false);
+            }
+            case MANDELBROT -> {
+                creator.generator(MandelbrotChunkGenerator.forParam(split.param()));
                 creator.generateStructures(false);
             }
             default -> {

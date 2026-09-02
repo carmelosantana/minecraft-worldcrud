@@ -14,6 +14,7 @@ class WorldTypesTest {
         assertEquals(Optional.of(WorldTypes.SKYBLOCK_CLASSIC), WorldTypes.parse("SKYBLOCK_CLASSIC"));
         assertEquals(Optional.of(WorldTypes.FLAT), WorldTypes.parse("FLAT"));
         assertEquals(Optional.of(WorldTypes.SKYBLOCK_ISLAND), WorldTypes.parse("SKYBLOCK_ISLAND"));
+        assertEquals(Optional.of(WorldTypes.MANDELBROT), WorldTypes.parse("MANDELBROT"));
     }
 
     @Test
@@ -22,6 +23,7 @@ class WorldTypesTest {
         assertEquals(Optional.of(WorldTypes.SKYBLOCK_CLASSIC), WorldTypes.parse("skyblock_classic"));
         assertEquals(Optional.of(WorldTypes.FLAT), WorldTypes.parse("flat"));
         assertEquals(Optional.of(WorldTypes.SKYBLOCK_ISLAND), WorldTypes.parse("skyblock_island"));
+        assertEquals(Optional.of(WorldTypes.MANDELBROT), WorldTypes.parse("mandelbrot"));
     }
 
     @Test
@@ -42,11 +44,12 @@ class WorldTypesTest {
     void testGetValidTypes() {
         String[] validTypes = WorldTypes.getValidTypes();
         assertNotNull(validTypes);
-        assertEquals(4, validTypes.length);
+        assertEquals(5, validTypes.length);
         assertTrue(containsValue(validTypes, "NORMAL"));
         assertTrue(containsValue(validTypes, "SKYBLOCK_CLASSIC"));
         assertTrue(containsValue(validTypes, "FLAT"));
         assertTrue(containsValue(validTypes, "SKYBLOCK_ISLAND"));
+        assertTrue(containsValue(validTypes, "MANDELBROT"));
     }
 
     private boolean containsValue(String[] array, String value) {
@@ -56,5 +59,44 @@ class WorldTypesTest {
             }
         }
         return false;
+    }
+
+    @Test
+    void testParseCreateArgSplitsTypeAndParam() {
+        WorldTypes.CreateArg parsed = WorldTypes.parseCreateArg("mandelbrot:spiral").orElseThrow();
+        assertEquals(WorldTypes.MANDELBROT, parsed.type());
+        assertEquals("spiral", parsed.param());
+    }
+
+    @Test
+    void testParseCreateArgBareTypeYieldsEmptyParam() {
+        WorldTypes.CreateArg parsed = WorldTypes.parseCreateArg("mandelbrot").orElseThrow();
+        assertEquals(WorldTypes.MANDELBROT, parsed.type());
+        assertEquals("", parsed.param());
+    }
+
+    @Test
+    void testParseCreateArgTypeHeadIsCaseInsensitiveParamVerbatim() {
+        WorldTypes.CreateArg parsed = WorldTypes.parseCreateArg("MANDELBROT:Seahorse").orElseThrow();
+        assertEquals(WorldTypes.MANDELBROT, parsed.type());
+        assertEquals("Seahorse", parsed.param());
+    }
+
+    @Test
+    void testParseCreateArgOtherTypesHaveNoColon() {
+        WorldTypes.CreateArg parsed = WorldTypes.parseCreateArg("flat").orElseThrow();
+        assertEquals(WorldTypes.FLAT, parsed.type());
+        assertEquals("", parsed.param());
+    }
+
+    @Test
+    void testParseCreateArgUnknownTypeIsEmpty() {
+        assertEquals(Optional.empty(), WorldTypes.parseCreateArg("bogus"));
+    }
+
+    @Test
+    void testParseCreateArgAbsentIsEmpty() {
+        assertEquals(Optional.empty(), WorldTypes.parseCreateArg(null));
+        assertEquals(Optional.empty(), WorldTypes.parseCreateArg(""));
     }
 }

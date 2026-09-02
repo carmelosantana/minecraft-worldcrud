@@ -102,12 +102,24 @@ public class WorldManager {
     }
     
     public boolean createWorld(String worldName, WorldTypes worldType, int borderSize) {
+        return createWorld(worldName, worldType, WorldGenerators.idFor(worldType), borderSize);
+    }
+
+    /**
+     * Create a world with an explicit, already-resolved generator id rather than recomputing it
+     * from {@code worldType} via {@link WorldGenerators#idFor(WorldTypes)}. This is the seam that
+     * lets a MANDELBROT preset/seed (e.g. {@code MANDELBROT:seahorse}) flow through create and
+     * reset without being flattened back to the classic default; every other setting stays keyed on
+     * {@code worldType} as before. {@link #createWorld(String, WorldTypes, int)} delegates here with
+     * {@code WorldGenerators.idFor(worldType)} so existing callers are unaffected.
+     */
+    public boolean createWorld(String worldName, WorldTypes worldType, String generatorId, int borderSize) {
         if (worldName == null || worldName.trim().isEmpty()) {
             return false;
         }
-        
+
         worldName = worldName.trim();
-        
+
         // Check if world already exists (loaded)
         if (Bukkit.getWorld(worldName) != null) {
             plugin.logDebug("World " + worldName + " already exists");
@@ -128,10 +140,10 @@ public class WorldManager {
             World.Environment environment = World.Environment.NORMAL;
             creator.environment(environment);
 
-            // Attach the custom generator (if any) that matches the requested type. NORMAL yields a
-            // null id (plain terrain); SKYBLOCK_CLASSIC and FLAT attach their generators and disable
-            // structures. The id is persisted so auto-load can reattach the same generator.
-            String generatorId = WorldGenerators.idFor(worldType);
+            // Attach the custom generator (if any) that matches the requested id. NORMAL yields a
+            // null id (plain terrain); SKYBLOCK_CLASSIC, FLAT, SKYBLOCK_ISLAND and MANDELBROT attach
+            // their generators and disable structures. The id (verbatim, including any MANDELBROT
+            // preset/seed suffix) is persisted so auto-load can reattach the same generator.
             WorldGenerators.attach(creator, generatorId);
             if (generatorId != null) {
                 plugin.logDebug("Creating world " + worldName + " with custom generator " + generatorId);
@@ -555,11 +567,14 @@ public class WorldManager {
         }
 
         // Recreate from the snapshot. createWorld re-registers a fresh entry with the correct
-        // type/generator/border and re-populates a skyblock island.
-        if (!createWorld(name, worldType, borderRadius > 0 ? borderRadius : -1)) {
+        // type/generator/border and re-populates a skyblock island. Pass the snapshotted
+        // generatorId explicitly (not WorldGenerators.idFor(worldType)) so a MANDELBROT world's
+        // preset/seed round-trips through reset instead of dropping to the classic default; for
+        // every other type generatorId already equals idFor(worldType), so this is unchanged.
+        if (!createWorld(name, worldType, generatorId, borderRadius > 0 ? borderRadius : -1)) {
             logger.severe("Reset of '" + name + "': folder deleted but recreate failed; "
                     + "retrying once from snapshot.");
-            if (!createWorld(name, worldType, borderRadius > 0 ? borderRadius : -1)) {
+            if (!createWorld(name, worldType, generatorId, borderRadius > 0 ? borderRadius : -1)) {
                 logger.severe("Reset of '" + name + "' FAILED: world could not be recreated and is "
                         + "now gone. Its registry entry is retained; re-create or reconnect it.");
                 return false;
@@ -902,6 +917,10 @@ public class WorldManager {
         for (ReconnectReport.Orphan orphan : report.orphaned()) {
             if (orphan.name().equals(name)) {
                 WorldTypes type = explicitType != null ? explicitType : orphan.detectedType();
+                // Accepted degradation: an explicit reconnect type override resolves via
+                // generatorFor(type), which yields the bare MANDELBROT id — a MANDELBROT preset/seed
+                // is NOT preserved through an explicit override (only through marker-driven
+                // detection below). Not in scope for this task; do not "fix" here.
                 String generator = explicitType != null
                         ? generatorFor(type)
                         : orphan.detectedGenerator();
@@ -926,7 +945,7 @@ public class WorldManager {
         String generator;
         if (explicitType != null) {
             type = explicitType;
-            generator = generatorFor(type);
+            generator = generatorFor(type); // same accepted degradation as the orphan branch above
         } else {
             ReconnectReport.Mismatch mismatch = report.mismatched().stream()
                     .filter(m -> m.name().equals(name)).findFirst().orElse(null);

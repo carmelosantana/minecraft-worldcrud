@@ -51,6 +51,7 @@ public final class MenuService implements WorldSelectionSink {
     private static final String ICON_FLAT = "GRASS_BLOCK";
     private static final String ICON_SKYBLOCK = "OAK_SAPLING";
     private static final String ICON_ISLAND = "TURTLE_EGG";
+    private static final String ICON_MANDELBROT = "AMETHYST_CLUSTER";
     private static final String ICON_FALLBACK = "COMPASS";
 
     private final WorldCRUDPlugin plugin;
@@ -179,6 +180,7 @@ public final class MenuService implements WorldSelectionSink {
             case SKYBLOCK_CLASSIC -> ICON_SKYBLOCK;
             case FLAT -> ICON_FLAT;
             case SKYBLOCK_ISLAND -> ICON_ISLAND;
+            case MANDELBROT -> ICON_MANDELBROT;
             case NORMAL -> ICON_NORMAL;
         };
     }
