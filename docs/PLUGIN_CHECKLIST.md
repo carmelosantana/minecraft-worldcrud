@@ -22,6 +22,122 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
 
 ---
 
+## 1.5.0 — MANDELBROT creative world type (absorb geobrot) (2026-09-01)
+
+- Target version: `1.5.0 (minor)` — new feature: a fifth world type `MANDELBROT` and its fractal
+  generator, absorbed from the (now-retiring) geobrot plugin and **vendored in-tree**, on top of the
+  shipped `1.4.0`. Canonical type set is now
+  `NORMAL` / `SKYBLOCK_CLASSIC` / `FLAT` / `SKYBLOCK_ISLAND` / `MANDELBROT`.
+- Scope: **generator + seam only.** Vendored geobrot's pure pieces (`FractalMath`, `TerrainProfile`,
+  `GeodePalette`, config parsing stripped) plus a new `MandelbrotParams` preset/seed resolver, and
+  adapted geobrot's `MandelbrotGenerator` → `MandelbrotChunkGenerator` + named
+  `MandelbrotBiomeProvider`, all under `generators/mandelbrot/`. Params = 4 presets
+  (`classic`/`spiral`/`seahorse`/`elephant`) + a free seed string
+  (`FractalMath.seedToFractalParams`), encoded in the persisted generator id as
+  `MANDELBROT:<preset|seed>` (bare `MANDELBROT` = `classic`) — **zero worlds.yml schema change**.
+  Created via the existing admin path `/worldcrud create <name> mandelbrot[:<preset|seed>] [size]`.
+  geobrot the standalone plugin is **not** retired here (separate chip); no `/mandel` command ported.
+- Locked terrain model (config-free, hardcoded per codebase convention): floor **Y135** (2 bedrock),
+  surface `153 + round(12·E/MAX)` (in-set surface **Y165**), gentle ~12-block relief; column stack
+  grass → dirt(3) → geode-tier-by-escape-depth (calcite/amethyst/prismarine/copper/…) → bedrock;
+  AIR (void) below the floor and above the surface (no vanilla noise). Fractal framed across a fixed
+  512-block window **centered on world origin**. Spawn = origin surface + 1 via `getFixedSpawnLocation`.
+- 3 seam fixes (recon-driven): **R1** `WorldGenerators.attach` splits the id on `:` and dispatches on
+  the head, building `MandelbrotChunkGenerator.forParam(param)`; **R2** param-aware create
+  (`idFor(type,param)` + a param/id-aware `WorldManager.createWorld` overload + `handleCreateCommand`
+  parses `mandelbrot:<preset|seed>`); **R3** `resetWorld` round-trips the **persisted** id (not a
+  recomputed `idFor(type)`) so a preset/seed survives reset. The `:`-split is kept **out** of shared
+  `WorldTypes.parse`. Menu icon `AMETHYST_CLUSTER`. `pom.xml` `1.4.0`→`1.5.0`.
+- Autonomy: `autonomous` (carried from the header above).
+- Branch: `claude/eager-jennings-6a9954` (off local `main` @ `v1.4.0`/`bb1010d`). Executed with
+  `superpowers:subagent-driven-development` (3 tasks — vendor pure classes, adapt generator, wire the
+  seam — each with an independent spec+quality review; a whole-branch review on Opus returned no
+  Critical/Important; one Minor hardening applied). Commits `d034fcd`, `4068962`, `8d0ef74`,
+  `f509699`. **Not tagged/released here — v1.5.0 release (gates 8–9) is a separate follow-up chip.**
+
+### Gate 4 — Compatibility
+- [x] Compiled Java 25 against Paper `26.1.2` build 74; embedded `plugin.yml` `api-version: '26.1'`
+      (verified in shaded JAR). **No new dependencies** — the vendored generator uses only stable
+      Bukkit API (`ChunkGenerator`, `BiomeProvider`, `ChunkData`, `Material`, `Biome`, `Location`);
+      identical toolchain to geobrot so **zero API drift**. `softdepend: [floodgate]` unchanged;
+      no `depend`/`loadbefore` needed (generator links no external plugin).
+- [x] Geyser/Floodgate/ViaVersion safety: **no new player-facing input surface** — only a new *value*
+      for the existing `/worldcrud create <name> <type>` arg. World generation is identity- and
+      protocol-agnostic (identical for Java, Floodgate-linked, and ViaVersion-bridged clients).
+      Bedrock note: Geyser bakes the command tree at login and gives Bedrock clients no live
+      tab-completion, so the added `mandelbrot:<preset>` tab-completions are a Java-only nicety — the
+      arg is a plain string, hand-typeable in full by any client. No chat prompts, forms, inventory
+      UI, or protocol assumptions.
+- [x] Root-cause guard against the "vanilla noise leaked stone under the generator" bug carried over
+      from geobrot: geobrot returned `true` from `shouldGenerateNoise()`/`shouldGenerateSurface()`;
+      the vendored `MandelbrotChunkGenerator` returns **false** from all six `shouldGenerate*` except
+      `shouldGenerateMobs()` (true), placing every block explicitly. A flag-lock unit test asserts all
+      six so the regression cannot silently return; verified live at gate 7a (no stone below Y135).
+
+### Gate 5 — External services
+- [x] N/A — no network/endpoint/integration code. Pure block placement + a pure single-biome
+      provider; no outbound calls, no config surface (presets/values hardcoded in-tree).
+
+### Gate 6 — Tests and build
+- [x] `mvn --batch-mode --no-transfer-progress clean verify` → **BUILD SUCCESS**,
+      `Tests run: 213, Failures: 0, Errors: 0, Skipped: 0` (was 158; **+55** new across the three
+      tasks: FractalMath/TerrainProfile/GeodePalette/MandelbrotParams pure tests, the
+      MandelbrotChunkGenerator column-stack + flag-lock tests over a fake `ChunkData`, the
+      MandelbrotBiomeProvider class-load test, and the `WorldTypes`/`WorldGenerators` seam tests
+      covering the `:`-split (R1), `idFor(type,param)` (R2), and the id round-trip (R3) — all
+      server-free). `PluginDescriptorTest` unchanged and green (no new command/permission).
+- [x] Shaded JAR inspected: `target/worldcrud-1.5.0.jar`; embedded `plugin.yml` shows
+      `version: '1.5.0'`, `main: org.xpfarm.worldcrud.WorldCRUDPlugin`, `api-version: '26.1'`,
+      `softdepend: [floodgate]`, and **commands/permissions unchanged**. All 7 `generators/mandelbrot`
+      classes are shaded in; **no `org/bukkit` or `io/papermc` server API bundled** (comes from the
+      runtime classpath); no secret-bearing file leaked into the JAR.
+
+### Gate 7a — single-plugin runtime verification
+- [x] Disposable Legendary stack (`scripts/test-stack.sh up` → `rcon` → `down`), JAR
+      `worldcrud-1.5.0.jar`. Paper `Done (22.6s)`; Java port served a real Minecraft handshake
+      (Paper 26.1.2, protocol 775). `rcon "plugins"` → all four **green**: `floodgate`,
+      `Geyser-Spigot`, `ViaVersion`, `WorldCRUD` — cross-play stack started together. Zero WorldCRUD
+      SEVERE/stacktrace stack-wide; no leaked secrets.
+- [x] **Create + param persistence (R2).** `worldcrud create m1 mandelbrot`,
+      `create m2 mandelbrot:spiral`, `create m3 mandelbrot:seed=hello` all → success. `worlds.yml`
+      persisted `generator: MANDELBROT` / `MANDELBROT:spiral` / `MANDELBROT:seed=hello` respectively
+      (zero schema change). Pre-existing `creative` → `generator: FLAT` and NORMAL worlds → `null`
+      **intact** — the seam is behavior-neutral for the four existing types.
+- [x] **HARD CONSTRAINT verified on the REAL generated worlds** (forceloaded chunks,
+      `execute in minecraft:<world> run execute if block`). **m1 (classic, origin in-set)** column at
+      (0,·,0): **air@166**, **grass_block@165** (surface; matches `info` spawn 166 = surface+1),
+      **dirt@162–164**, **amethyst_block@150** (geode band present), **bedrock@135–136** (floor),
+      **air@120/134** (void below floor). **m2 (spiral)** surface **grass@159** (spawn 160), bedrock@135,
+      air@130; **m3 (seed=hello)** surface **grass@154** (spawn 155), bedrock@135, air@120 — three
+      genuinely distinct centered fractals (distinct origin surface heights 165/159/154 from distinct
+      preset/seed centers). **Negative probes:** `stone` at (0,100,0)/(0,50,0) in m1, (0,100,0) in m2,
+      (0,80,0) in m3 all **Test failed** → **no vanilla stone leak anywhere below the floor** (the
+      `shouldGenerateNoise=false` fix holds at runtime).
+- [x] **Reset preserves the preset (R3).** `worldcrud reset m2` → `worlds.yml` still
+      `generator: MANDELBROT:spiral`; `info m2` spawn stayed **160** (spiral surface 159) and re-probe
+      confirmed **grass@159 = passed, grass@165 (classic height) = failed** — the world came back as
+      spiral, not silently reset to classic. Stack torn down, slot lease released
+      (`stack down, slot released`).
+- [ ] 7b full-roster integration matrix — **out-of-band, not required for release**
+      (`minecraft-plugin-matrix`, triggered by a manifest/version bump). Not run for this change.
+
+**Behaviors this gate could NOT reach (carried to gate 12 play-test):**
+- **No client join performed** (headless, by design). The generated *shape* IS inspectable and was
+  verified block-by-block via RCON `execute if block` above, but what a **Java or Bedrock client
+  renders** — how the fractal dome, the amethyst/geode underside, and the PLAINS biome tint actually
+  look in-world, and whether the fractal reads as visually coherent/centered on approach — was not
+  observed. Needs a real client on `play.xpfarm.org`.
+- **Fall-into-void behavior** for a player who walks off the fractal edge (void below Y135) is the
+  same creative-world concern addressed for FLAT/skyblock in 1.3.1; not re-exercised here (no client
+  join). Spawn is on solid surface, so spawn-in-void is not a risk.
+- **Menu icon render** (`AMETHYST_CLUSTER` for the MANDELBROT entry in the native world-jump menu)
+  not visually confirmed — needs a client opening the menu.
+
+**Next step:** `minecraft-plugin-release` (verify the main-branch CI run, then tag and publish
+`v1.5.0`, gates 8–9) — **deferred**; this chip is scoped to gates 4–7a only and does not tag/release.
+
+---
+
 ## 1.4.0 — player-owned skyblock Chip 0: `SKYBLOCK_ISLAND` generator (2026-08-30)
 
 - Target version: `1.4.0 (minor)` — new feature: a fourth world type `SKYBLOCK_ISLAND` and its
