@@ -133,8 +133,24 @@ Milestone 1 and the `1.3.0` Milestone 2 and Milestone 4 evidence are recorded im
 - **Menu icon render** (`AMETHYST_CLUSTER` for the MANDELBROT entry in the native world-jump menu)
   not visually confirmed — needs a client opening the menu.
 
-**Next step:** `minecraft-plugin-release` (verify the main-branch CI run, then tag and publish
-`v1.5.0`, gates 8–9) — **deferred**; this chip is scoped to gates 4–7a only and does not tag/release.
+### Gate 8 — CI/CD
+- [x] Successful **main** Actions run recorded before tagging: run `33580776038` ("Build and release")
+      on `0507e96` (origin/main) → **completed / success**. Branch `claude/eager-jennings-6a9954`
+      fast-forwarded onto `main` (`bb1010d..0507e96`), pushed to origin.
+
+### Gate 9 — Release
+- [x] Semantic version `1.5.0` matches `pom.xml` `<version>`, the filtered `plugin.yml`
+      (`version: '1.5.0'` in the shaded JAR), and the tag `v1.5.0`.
+- [x] Annotated tag `v1.5.0` created on the green commit `0507e96` and pushed; the `v*` release
+      workflow run `33580864463` → **completed / success**.
+- [x] GitHub release `v1.5.0` published — **non-draft, non-prerelease**; assets = exactly one
+      updater-matching JAR (`worldcrud-1.5.0.jar`) + `SHA256SUMS.txt`, **no `original-*` intermediate**.
+- [x] `sha256sum --check SHA256SUMS.txt` → `worldcrud-1.5.0.jar: OK` (downloaded from the release).
+
+**Next step:** `minecraft-plugin-updater` (gate 10) — worldcrud is already enrolled (plain, unpinned),
+so the manifest dry-run should resolve `v1.5.0` with no edit. `minecraft-plugin-matrix` (7b) remains
+**out-of-band** and was not a prerequisite for this release. Client-render / live-join behaviors from
+gate 7a stay a gate-12 play-test obligation (owner will test on `play.xpfarm.org`).
 
 ---
 
