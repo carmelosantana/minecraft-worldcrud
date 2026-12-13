@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MenuServiceTest {
@@ -114,5 +115,13 @@ class MenuServiceTest {
         List<WorldMenuEntry> entries = MenuService.buildEntries(
                 worlds("world", WorldTypes.NORMAL), config("menu: {}\n"), CREATIVE, p -> true, n -> true);
         assertTrue(entries.get(0).permission().equals("worldcrud.menu.world.world"));
+    }
+
+    @Test
+    void menuGateRequiresTheUsePermission() {
+        assertTrue(MenuService.mayUseMenu(p -> p.equals("worldcrud.menu")));
+        assertFalse(MenuService.mayUseMenu(p -> false));
+        // A per-world node alone does not grant the menu.
+        assertFalse(MenuService.mayUseMenu(p -> p.startsWith("worldcrud.menu.world.")));
     }
 }

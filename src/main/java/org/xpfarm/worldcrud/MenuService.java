@@ -80,8 +80,20 @@ public final class MenuService implements WorldSelectionSink {
         return WORLD_PERMISSION_PREFIX + worldName;
     }
 
+    /**
+     * Whether a holder of these permissions may open the world menu ({@value #USE_PERMISSION}).
+     * Pure, so the gate is unit-tested; every entry point (menu item, command, {@link #open}) uses it.
+     */
+    public static boolean mayUseMenu(Predicate<String> hasPermission) {
+        return hasPermission.test(USE_PERMISSION);
+    }
+
     /** Open the world-jump menu for {@code player} on the platform-appropriate renderer. */
     public void open(Player player) {
+        if (!mayUseMenu(player::hasPermission)) {
+            plugin.sendMessage(player, "You do not have permission to use the world menu.", NamedTextColor.RED);
+            return;
+        }
         MenuConfig config = config();
         if (!config.enabled()) {
             plugin.sendMessage(player, "The world menu is disabled.", NamedTextColor.RED);

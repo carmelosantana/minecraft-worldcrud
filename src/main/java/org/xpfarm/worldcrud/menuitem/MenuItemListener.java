@@ -95,6 +95,8 @@ public final class MenuItemListener implements Listener {
             return;
         }
         event.setCancelled(true); // prevents consuming/using the item or placing a block
+        // open() rechecks worldcrud.menu on every use: the item stays in the inventory after the
+        // node is revoked, so holding it must not be enough.
         menuService.open(event.getPlayer());
     }
 

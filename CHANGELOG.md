@@ -2,6 +2,29 @@
 
 All notable changes to WorldCRUD are documented here.
 
+## [Unreleased]
+
+### Security
+
+- World names are validated centrally. New names (`create`, `rename` target) must match
+  `[A-Za-z0-9_-]{1,64}` and not be a reserved name; a name such as `../something` is refused with a
+  clear message. Every folder move, load and recursive delete now checks that the folder's real
+  (symlink-resolved) path sits inside the server world container, and the check runs before the
+  world is unloaded, so a refused operation leaves the world online. Existing worlds with other
+  names keep working.
+- Creative/survival inventory swaps are transactional. The incoming profile is decoded and
+  validated first, then the outgoing profile and the active-profile marker are written in one
+  atomic save (temp file, fsync, atomic move); the live inventory changes only after that save
+  succeeds. A failed save or a corrupt profile leaves the player's inventory untouched and moves
+  them back to the world their inventory belongs to, instead of clearing items. A corrupt
+  `inventories.yml` is quarantined to `inventories.yml.corrupt-<timestamp>` rather than silently
+  replaced, and a corrupt single profile is copied aside the same way.
+- The menu-opener item and `MenuService.open` recheck `worldcrud.menu` on every use.
+
+### Changed
+
+- Joining in survival no longer rewrites `inventories.yml`.
+
 ## 1.3.2 - 2026-08-30
 
 ### Changed
