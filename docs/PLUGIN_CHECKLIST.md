@@ -1145,3 +1145,20 @@ state change, and no config change.
 - [ ] Current-state documentation refreshed with release, CI, updater, and deployment state. Not performed — the work is an unpushed local branch.
 - [x] Known limitations and skipped checks are recorded. See §1 and the unchecked boxes above.
 - [x] Evidence distinguishes what was verified from what was not. The build and unit-test results are real and reproducible; every runtime, release, updater, and deployment gate is explicitly unchecked.
+
+## Release log — v1.6.0 (2026-12-13, Paper 26.3 security and CPU pass)
+
+- **Scope.** Retarget to Paper 26.3 (paper-api `26.3.build.273-stable`, `api-version: '26.3'`;
+  26.1.2 unsupported since 2026-07-26), fixes from the Codex Sol 5.6 / Daybreak Blue security
+  review (see this repo's commit log), and workflow actions pinned to commit SHAs.
+- **Gate 6.** `mvn clean verify` on Java 25.0.3: Tests run: 227, Failures: 0, Errors: 0, Skipped: 0, BUILD SUCCESS.
+- **Gate 7a/7b.** Full-roster `xpfarm-test-stack matrix up --from-local` on Paper 26.3
+  (protocol 777): 23/23 PRESENT, no plugin errors in the boot log. Idle and synthetic-load
+  JFR profiles via `tools/xpfarm-cpu-profile`; tick time 0.1 ms. No client join was performed.
+- **Gate 8b/9.** Main run `49171248321` completed/success; tag run
+  `49171649148` completed/success; assets are exactly one JAR plus `SHA256SUMS.txt`, no
+  `original-*`; `sha256sum --check`: `worldcrud-1.6.0.jar: OK`.
+- **Published as a prerelease on purpose.** Production reported Paper 26.2 on 2026-12-13, and a
+  26.3 `api-version` will not load there. The updater follows the latest *stable* release, so
+  production keeps the previous version until the operator moves the server to 26.3 and the
+  release is flipped with `gh release edit v1.6.0 --prerelease=false --latest`.
