@@ -109,6 +109,12 @@ A powerful world management utility plugin for Minecraft servers. Supports world
 | `/worldcrud reload` | Reload config | `worldcrud.admin` |
 | `/worldcrud debug <on\|off>` | Toggle debug logs | `worldcrud.admin` |
 
+**World names.** New names (`create`, and the target of `rename`) must be 1-64 characters of
+letters, digits, `_` or `-`, and not a reserved name (Windows device names such as `CON`/`NUL`, or
+server folders such as `plugins`, `logs`, `config`). Existing worlds with other names still load,
+delete and reset, but WorldCRUD refuses any move, load or delete whose folder resolves (following
+symlinks) outside the server's world container.
+
 Permission checks use the Bukkit permission nodes `worldcrud.admin` and `worldcrud.teleport`. WorldCRUD does not manage permissions itself — grant these nodes with a permissions plugin such as LuckPerms.
 
 ## World Types

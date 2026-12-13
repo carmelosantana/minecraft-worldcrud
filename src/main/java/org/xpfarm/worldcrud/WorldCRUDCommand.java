@@ -132,6 +132,11 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         }
 
         String worldName = args[1];
+        if (!WorldNames.isValidNewName(worldName.trim())) {
+            plugin.sendMessage(sender, "Invalid world name: " + worldName, NamedTextColor.RED);
+            plugin.sendMessage(sender, WorldNames.newNameRule(), NamedTextColor.GRAY);
+            return true;
+        }
         // Explicit valid | invalid | ABSENT distinction per the decided spec:
         //   - absent type arg (name only)      -> default to NORMAL,
         //   - present but unrecognized type     -> reject loudly, create nothing,
@@ -214,6 +219,12 @@ public class WorldCRUDCommand implements CommandExecutor, TabCompleter {
         
         String oldName = args[1];
         String newName = args[2];
+
+        if (!WorldNames.isValidNewName(newName.trim())) {
+            plugin.sendMessage(sender, "Invalid world name: " + newName, NamedTextColor.RED);
+            plugin.sendMessage(sender, WorldNames.newNameRule(), NamedTextColor.GRAY);
+            return true;
+        }
 
         if (worldManager.getRegistry().isCore(oldName)) {
             plugin.sendMessage(sender, "Core world cannot be renamed: " + oldName, NamedTextColor.RED);

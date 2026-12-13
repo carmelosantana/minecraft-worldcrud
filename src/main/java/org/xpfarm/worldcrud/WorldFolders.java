@@ -72,19 +72,25 @@ public final class WorldFolders {
      * </ol>
      * Returns the first candidate that {@link #looksLikeWorldFolder}, or {@code null} if neither
      * exists. Classic is checked first to stay forward-compatible with Paper builds that still use it.
+     *
+     * <p>Safety: a name that could address another directory (path separators, {@code ..}; see
+     * {@link WorldNames#isSafeExistingName}) resolves to {@code null}, and so does any candidate
+     * whose real path is not strictly inside {@code container} (e.g. a symlink pointing elsewhere).
      */
     public static File resolveExisting(File container, String primaryWorldName, String name) {
-        if (container == null || name == null || name.isBlank()) {
+        if (container == null || !WorldNames.isSafeExistingName(name)) {
             return null;
         }
         File classic = new File(container, name);
-        if (looksLikeWorldFolder(classic)) {
+        if (looksLikeWorldFolder(classic) && WorldNames.isContained(container.toPath(), classic.toPath())) {
             return classic;
         }
-        File dims = dimensionsDir(container, primaryWorldName);
+        File dims = WorldNames.isSafeExistingName(primaryWorldName)
+                ? dimensionsDir(container, primaryWorldName) : null;
         if (dims != null) {
             File dimension = new File(dims, name);
-            if (looksLikeWorldFolder(dimension)) {
+            if (looksLikeWorldFolder(dimension)
+                    && WorldNames.isContained(container.toPath(), dimension.toPath())) {
                 return dimension;
             }
         }

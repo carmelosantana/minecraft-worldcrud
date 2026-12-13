@@ -120,6 +120,25 @@ public class WorldManager {
 
         worldName = worldName.trim();
 
+        // Strict name rule for anything new on disk: no path segments, no reserved names.
+        if (!WorldNames.isValidNewName(worldName)) {
+            logger.warning("Refusing to create world with invalid name '" + worldName + "'. "
+                    + WorldNames.newNameRule());
+            return false;
+        }
+        return createWorldUnchecked(worldName, worldType, generatorId, borderSize);
+    }
+
+    /**
+     * Create body shared by {@link #createWorld(String, WorldTypes, String, int)} (after the strict
+     * new-name check) and {@link #resetWorld} (which recreates an EXISTING world whose legacy name
+     * may predate the strict rule, so it only requires {@link WorldNames#isSafeExistingName}).
+     */
+    private boolean createWorldUnchecked(String worldName, WorldTypes worldType, String generatorId, int borderSize) {
+        if (!WorldNames.isSafeExistingName(worldName)) {
+            return false;
+        }
+
         // Check if world already exists (loaded)
         if (Bukkit.getWorld(worldName) != null) {
             plugin.logDebug("World " + worldName + " already exists");
@@ -234,6 +253,11 @@ public class WorldManager {
             return false;
         }
 
+        // Containment pre-check BEFORE unloading, so a refused delete leaves the world online.
+        if (!insideWorldContainer(world.getWorldFolder().toPath(), "delete")) {
+            return false;
+        }
+
         final String name = worldName;
 
         // --- Synchronous, main-thread section: teleport out + unload. Timed for a stall warning.
@@ -294,6 +318,13 @@ public class WorldManager {
         oldName = oldName.trim();
         newName = newName.trim();
 
+        // The rename target is a NEW folder name: apply the strict rule.
+        if (!WorldNames.isValidNewName(newName)) {
+            logger.warning("Refusing to rename to invalid world name '" + newName + "'. "
+                    + WorldNames.newNameRule());
+            return false;
+        }
+
         World world = Bukkit.getWorld(oldName);
         if (world == null) {
             return false;
@@ -315,15 +346,21 @@ public class WorldManager {
         // world's identity forward.
         WorldEntry entry = registry.get(oldName);
 
+        File oldFolder = world.getWorldFolder();
+        File newFolder = new File(oldFolder.getParent(), newName);
+        World.Environment environment = world.getEnvironment();
+
+        // Containment pre-check BEFORE unloading, so a refused rename leaves the world online.
+        if (!insideWorldContainer(oldFolder.toPath(), "move")
+                || !insideWorldContainer(newFolder.toPath(), "move")) {
+            return false;
+        }
+
         // Teleport players out
         Location spawnLocation = Bukkit.getWorlds().get(0).getSpawnLocation();
         for (Player player : world.getPlayers()) {
             player.teleport(spawnLocation);
         }
-
-        File oldFolder = world.getWorldFolder();
-        File newFolder = new File(oldFolder.getParent(), newName);
-        World.Environment environment = world.getEnvironment();
 
         // Unload (save=true) so the folder is quiescent before the move.
         long start = System.currentTimeMillis();
@@ -378,11 +415,30 @@ public class WorldManager {
     }
 
     /**
+     * Containment guard run before every folder move and recursive delete: the real path must be
+     * strictly inside the server world container ({@link WorldNames#isContained}). Logs SEVERE and
+     * answers {@code false} otherwise, so a hostile name or a symlinked folder can never make
+     * WorldCRUD touch files outside the world container.
+     */
+    private boolean insideWorldContainer(Path path, String action) {
+        File worldContainer = Bukkit.getWorldContainer();
+        if (WorldNames.isContained(worldContainer.toPath(), path)) {
+            return true;
+        }
+        logger.severe("Refusing to " + action + " '" + path + "': it is not inside the world container "
+                + worldContainer + ".");
+        return false;
+    }
+
+    /**
      * Move a world folder, preferring an atomic move and falling back to a recursive
      * copy-then-delete when the source and destination are on different filesystems (or the OS
      * cannot move atomically). Returns {@code true} only on a fully completed move.
      */
     private boolean moveWorldFolder(Path source, Path target) {
+        if (!insideWorldContainer(source, "move") || !insideWorldContainer(target, "move")) {
+            return false;
+        }
         try {
             Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
             return true;
@@ -523,6 +579,12 @@ public class WorldManager {
             return false;
         }
 
+        // Containment pre-check BEFORE unloading, so a refused reset leaves the world online.
+        if (!WorldNames.isSafeExistingName(name)
+                || !insideWorldContainer(world.getWorldFolder().toPath(), "delete")) {
+            return false;
+        }
+
         // Snapshot the persisted identity BEFORE deleting so we recreate from the entry, not from
         // scratch with defaults. Fall back to the in-memory type map for anything not yet in the
         // registry.
@@ -571,10 +633,10 @@ public class WorldManager {
         // generatorId explicitly (not WorldGenerators.idFor(worldType)) so a MANDELBROT world's
         // preset/seed round-trips through reset instead of dropping to the classic default; for
         // every other type generatorId already equals idFor(worldType), so this is unchanged.
-        if (!createWorld(name, worldType, generatorId, borderRadius > 0 ? borderRadius : -1)) {
+        if (!createWorldUnchecked(name, worldType, generatorId, borderRadius > 0 ? borderRadius : -1)) {
             logger.severe("Reset of '" + name + "': folder deleted but recreate failed; "
                     + "retrying once from snapshot.");
-            if (!createWorld(name, worldType, generatorId, borderRadius > 0 ? borderRadius : -1)) {
+            if (!createWorldUnchecked(name, worldType, generatorId, borderRadius > 0 ? borderRadius : -1)) {
                 logger.severe("Reset of '" + name + "' FAILED: world could not be recreated and is "
                         + "now gone. Its registry entry is retained; re-create or reconnect it.");
                 return false;
@@ -1047,6 +1109,9 @@ public class WorldManager {
      */
     private boolean deleteWorldFolder(Path folder) {
         if (folder == null) {
+            return false;
+        }
+        if (!insideWorldContainer(folder, "delete")) {
             return false;
         }
         if (!Files.exists(folder)) {
