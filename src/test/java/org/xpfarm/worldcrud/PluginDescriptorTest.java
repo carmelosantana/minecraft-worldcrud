@@ -79,7 +79,7 @@ final class PluginDescriptorTest {
         assertEquals("org.xpfarm.worldcrud.WorldCRUDPlugin", parsed.get("main"));
         assertInstanceOf(String.class, parsed.get("api-version"),
                 "api-version must be quoted; unquoted it parses as a double and e.g. 26.10 becomes 26.1");
-        assertEquals("26.1", parsed.get("api-version"));
+        assertEquals("26.3", parsed.get("api-version"));
         assertNotNull(parsed.get("description"), "description is required");
 
         Object version = parsed.get("version");

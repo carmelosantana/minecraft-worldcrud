@@ -1,7 +1,7 @@
 main: org.xpfarm.worldcrud.WorldCRUDPlugin
 name: WorldCRUD
 version: '${project.version}'
-api-version: '26.1'
+api-version: '26.3'
 description: A powerful world management utility plugin for Minecraft servers
 author: Carmelo Santana
 website: https://xpfarm.org
