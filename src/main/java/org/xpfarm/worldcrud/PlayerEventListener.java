@@ -1,5 +1,7 @@
 package org.xpfarm.worldcrud;
 
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.World;
 import org.bukkit.event.EventHandler;
@@ -57,8 +59,9 @@ public class PlayerEventListener implements Listener {
                 case ENTER_CREATIVE -> enterCreative(player);
                 case KEEP_CREATIVE -> player.setGameMode(creativeWorldService.creativeGameMode());
                 case RESTORE_SURVIVAL -> restoreSurvival(player);
-                case KEEP_SURVIVAL ->
-                        inventoryService.setCurrentProfile(id, WorldInventoryService.PROFILE_SURVIVAL);
+                case KEEP_SURVIVAL -> {
+                    // Already survival (or never recorded, which defaults to survival): no write.
+                }
             }
         } catch (Exception e) {
             plugin.getLogger().warning("Error applying creative state for " + player.getName()
@@ -107,12 +110,13 @@ public class PlayerEventListener implements Listener {
         // theirs. Runs before the sticky-logout MONITOR block so the recorded location is unaffected.
         try {
             if (WorldInventoryService.PROFILE_CREATIVE.equals(inventoryService.currentProfile(id))) {
-                inventoryService.capture(player, WorldInventoryService.PROFILE_CREATIVE);
-                inventoryService.apply(player, WorldInventoryService.PROFILE_SURVIVAL);
-                player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
-                // The live inventory is now survival, and Minecraft is about to persist it — record
-                // that write-through so the next join does not treat this as a fresh creative entry.
-                inventoryService.setCurrentProfile(id, WorldInventoryService.PROFILE_SURVIVAL);
+                // One durable write stores the creative kit AND marks survival active; only then is
+                // the survival inventory loaded for Minecraft to persist. If the write fails, the
+                // store still says creative, so the next join restores survival without capturing.
+                if (inventoryService.swapProfiles(player,
+                        WorldInventoryService.PROFILE_CREATIVE, WorldInventoryService.PROFILE_SURVIVAL)) {
+                    player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
+                }
             }
         } catch (Exception e) {
             plugin.getLogger().warning("Error restoring survival state for " + player.getName()
@@ -187,26 +191,45 @@ public class PlayerEventListener implements Listener {
     }
 
     /**
-     * Switch a player into the creative world: remember their current gamemode, swap their live
-     * (survival) inventory out for the creative one, and force CREATIVE.
+     * Switch a player into the creative world: swap their live (survival) inventory out for the
+     * creative one, remembering their current gamemode in the same durable write, and force
+     * CREATIVE. A no-op swap when the store already says creative (recovery). If the swap cannot
+     * be saved, the player keeps their survival inventory and gamemode and is moved out of the
+     * creative world.
      */
     private void enterCreative(Player player) {
         UUID id = player.getUniqueId();
-        inventoryService.setPriorGameMode(id, player.getGameMode());
-        inventoryService.swapProfiles(player,
-                WorldInventoryService.PROFILE_SURVIVAL, WorldInventoryService.PROFILE_CREATIVE);
+        if (!WorldInventoryService.PROFILE_CREATIVE.equals(inventoryService.currentProfile(id))
+                && !inventoryService.swapProfiles(player, WorldInventoryService.PROFILE_SURVIVAL,
+                        WorldInventoryService.PROFILE_CREATIVE, player.getGameMode())) {
+            plugin.sendMessage(player, "Your inventory could not be saved, so creative mode was not "
+                    + "enabled. Please tell a server admin.", NamedTextColor.RED);
+            relocateToMatchProfile(player);
+            return;
+        }
         player.setGameMode(creativeWorldService.creativeGameMode());
         plugin.logDebug("Entered creative world: " + player.getName());
     }
 
     /**
      * Switch a player out of the creative world: store the creative inventory, restore the survival
-     * one, and restore the gamemode they had before entering (defaulting to SURVIVAL).
+     * one, and restore the gamemode they had before entering (defaulting to SURVIVAL). A no-op when
+     * the store already says survival (never capture survival items as creative). If the swap
+     * cannot be saved, the player is sent back to the creative world, where their live inventory
+     * belongs.
      */
     private void leaveCreative(Player player) {
         UUID id = player.getUniqueId();
-        inventoryService.swapProfiles(player,
-                WorldInventoryService.PROFILE_CREATIVE, WorldInventoryService.PROFILE_SURVIVAL);
+        if (!WorldInventoryService.PROFILE_CREATIVE.equals(inventoryService.currentProfile(id))) {
+            return;
+        }
+        if (!inventoryService.swapProfiles(player,
+                WorldInventoryService.PROFILE_CREATIVE, WorldInventoryService.PROFILE_SURVIVAL)) {
+            plugin.sendMessage(player, "Your inventory could not be restored, so you were sent back to "
+                    + "the creative world. Please tell a server admin.", NamedTextColor.RED);
+            relocateToMatchProfile(player);
+            return;
+        }
         player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
         plugin.logDebug("Left creative world: " + player.getName());
     }
@@ -215,13 +238,42 @@ public class PlayerEventListener implements Listener {
      * Reconcile a player who is marked as being in creative but spawned outside the creative world
      * (a crash/edge). Their live inventory is untrusted creative content, so restore the stored
      * survival profile and prior gamemode <em>without</em> capturing — never overwrite the good
-     * survival profile with creative items. Then persist the survival marker.
+     * survival profile with creative items. On failure they go back to the creative world.
      */
     private void restoreSurvival(Player player) {
         UUID id = player.getUniqueId();
-        inventoryService.apply(player, WorldInventoryService.PROFILE_SURVIVAL);
+        if (!inventoryService.restoreProfile(player, WorldInventoryService.PROFILE_SURVIVAL)) {
+            relocateToMatchProfile(player);
+            return;
+        }
         player.setGameMode(inventoryService.takePriorGameMode(id).orElse(GameMode.SURVIVAL));
-        inventoryService.setCurrentProfile(id, WorldInventoryService.PROFILE_SURVIVAL);
         plugin.logDebug("Reconciled stale creative state to survival: " + player.getName());
+    }
+
+    /**
+     * After a swap that could not be saved, move the player (next tick) to the world their live
+     * inventory belongs to per the durable active-profile marker: the creative world for creative
+     * content, the main world otherwise. Keeps creative items out of survival worlds and survival
+     * items out of creative mode without touching the inventory.
+     */
+    private void relocateToMatchProfile(Player player) {
+        boolean creative = WorldInventoryService.PROFILE_CREATIVE.equals(
+                inventoryService.currentProfile(player.getUniqueId()));
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!player.isOnline()) {
+                    return;
+                }
+                World target = creative
+                        ? Bukkit.getWorld(creativeWorldService.settings().worldName())
+                        : Bukkit.getWorlds().get(0);
+                if (target == null
+                        || creativeWorldService.isCreativeWorld(target.getName()) != creative) {
+                    return;
+                }
+                player.teleport(target.getSpawnLocation());
+            }
+        }.runTask(plugin);
     }
 }
